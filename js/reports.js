@@ -1,4 +1,5 @@
-// DPC Hub · js/reports.js · v1.7 · 09/11/26 · Area Full Data Export: Round column, DA&I Confidence and Risk Items sheets, Copilot assessment-framework prompt
+// DPC Hub · js/reports.js · v1.8 · 30/11/26 · framework views: College Action Plan Overview ends with "By framework" (RAG scores and open actions by Ofsted area, Equity in Education step, Pyramid layer); Area Full Data Export adds a Frameworks sheet
+// v1.7 · 09/11/26 · Area Full Data Export: Round column, DA&I Confidence and Risk Items sheets, Copilot assessment-framework prompt
 // v1.6 · 20/10/26 · adds DA&I AP College Pack (ap-college-pack.js)
 // v1.5 · 13/10/26 · My week report: this week, last week or last fortnight
 // v1.3 · 02/10/26 · Session RAG-4 — adds DA&I Day Area Packs (area-packs.js)
@@ -1043,6 +1044,8 @@ function _repBuildCollegeActionPlanDoc(docx) {
       [2000, 5200, 1800]));
   });
 
+  _repFrameworkSection(docx, children, themes, areaCodeFilter);
+
   const doc = new (docx.Document)({
     sections: [{ properties: { page: { margin: { top:1440,bottom:1440,left:1440,right:1440 } } }, children }],
     numbering: _repDocNumberingConfig(docx),
@@ -1254,7 +1257,49 @@ function _repBuildAreaDataExportXlsx(areaCode) {
   risks.forEach(r => riskRows.push([r.type || '', r.severity != null ? r.severity : '', r.description || '', r.detail || '']));
   addSheet(riskRows, 'Risk Items');
 
+  // 15. Frameworks (30/11/26): this area by Ofsted evaluation area,
+  // Equity in Education step and Pyramid layer. RAG score from the
+  // dimensions behind each tag; evidence counted from the area log.
+  if (typeof ftRagByTag === 'function') {
+    const byTag = ftRagByTag(area.ragDimensions || {});
+    const cov = {};
+    (area.activityLog || []).forEach(a => ftCodesFor(a, []).forEach(c => { cov[c] = (cov[c] || 0) + 1; }));
+    const fwRows = [['Framework', 'Part', 'RAG score', 'Worked out from', 'Logged evidence', 'Meaning']];
+    ['ofsted', 'eie', 'pyramid'].forEach(fw => Object.keys(FT_FRAMEWORKS[fw].tags).forEach(t => {
+      const code = fw + ':' + t, r = byTag[code];
+      fwRows.push([FT_FRAMEWORKS[fw].label, FT_FRAMEWORKS[fw].tags[t].label, r ? r.avg : '',
+        r ? r.dims.map(d => (RAG_DIMENSIONS.find(x => x.id === d) || {}).label || d).join(', ') : (ftFedByRag(code) ? 'Not scored' : 'No RAG dimension'),
+        cov[code] || 0, FT_FRAMEWORKS[fw].tags[t].plain]);
+    }));
+    addSheet(fwRows, 'Frameworks');
+  }
+
   XLSX.writeFile(wb, `area-data-export-${areaCode}-${todayISO()}.xlsx`);
+}
+
+// College Action Plan Overview, closing section: where the areas in the
+// report stand by framework (from RAG scores) and how the open action
+// items spread across the frameworks (by the Hub's rules on their text).
+function _repFrameworkSection(docx, children, themes, areaCodeFilter) {
+  if (typeof ftRagByTag !== 'function') return;
+  const areas = _repGetAreas().filter(a => !areaCodeFilter || areaCodeFilter.includes(a.areaCode));
+  const per = areas.map(a => ({ a, by: ftRagByTag(a.ragDimensions || {}) }));
+  const items = themes.flatMap(t => t.items);
+  const itemCov = {};
+  items.forEach(i => ftDefaultCodes(i.description || '', {}).forEach(c => { itemCov[c] = (itemCov[c] || 0) + 1; }));
+  const rows = [];
+  ['ofsted', 'eie', 'pyramid'].forEach(fw => Object.keys(FT_FRAMEWORKS[fw].tags).forEach(t => {
+    const code = fw + ':' + t;
+    const vals = per.filter(p => p.by[code]);
+    const avg = vals.length ? (Math.round(vals.reduce((s, p) => s + p.by[code].avg, 0) / vals.length * 10) / 10).toFixed(1) : '';
+    const low = vals.filter(p => p.by[code].avg < 2.5).map(p => p.a.areaCode);
+    if (!avg && !itemCov[code]) return;
+    rows.push([`${FT_FRAMEWORKS[fw].label}: ${FT_FRAMEWORKS[fw].tags[t].label}`, avg || 'No RAG dimension', vals.length ? `${vals.length} of ${areas.length}` : '', low.join(', ') || 'None', String(itemCov[code] || 0)]);
+  }));
+  if (!rows.length) return;
+  children.push(_repDocSectionHeading(docx, 'By framework'));
+  children.push(_repDocPara(docx, `Where these ${areas.length} areas stand against the Ofsted further education and skills toolkit (September 2026), the college Equity in Education model and the Digital Learning Pyramid. The average is of each area's RAG scores for the dimensions behind that part. Open actions are counted by the Hub's tagging rules, and one action can count under more than one part.`, { spacing:{after:100} }));
+  children.push(_repDocTable(docx, ['Framework part', 'College average', 'Areas scored', 'Areas below 2.5', 'Open actions'], rows, [3000, 1400, 1300, 2000, 1300]));
 }
 
 function _repRoundLabel(cycleId) {
@@ -1283,7 +1328,8 @@ You are supporting the Digital Pedagogy Coach in the Quality team at an FE and H
 Your job is to help me (a) analyse this area's data, and (b) co-design an assessment framework for staff resources covering WCAG 2.2 AA digital accessibility and cognitive overload. I make the decisions; you propose, evidence and show your working. The framework will go to the task force for collaborative approval before anyone uses it.
 
 THE WORKBOOK
-Sheets: Area Overview, RAG Current, RAG History, Digital Skills, Action Items, Loops, Health Checks (with a Round column), Meetings, Notes, Staff, Reflections, CPD, DA&I Confidence, Risk Items.
+Sheets: Area Overview, RAG Current, RAG History, Digital Skills, Action Items, Loops, Health Checks (with a Round column), Meetings, Notes, Staff, Reflections, CPD, DA&I Confidence, Risk Items, Frameworks.
+- Frameworks: this area read against the Ofsted further education and skills toolkit (September 2026), the college Equity in Education model (assess, plan, do, review) and the Digital Learning Pyramid. RAG score is the average of the dimensions behind each part; Logged evidence counts activity records by tag.
 - Health Checks: one row per review and domain, scored 1 to 5.
 - DA&I Confidence: each staff response to the Accessibility Confidence Check, every statement scored 1 (Not confident yet) to 5 (Very confident, I could show a colleague). The statements are:
 ${confList}

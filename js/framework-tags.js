@@ -1,5 +1,8 @@
 /* ================================================================
-   framework-tags.js — DPC Hub · v1.2 · 30/11/26
+   framework-tags.js — DPC Hub · v1.3 · 30/11/26
+   v1.3: ftCodesFor (one record's tags, saved or by rule) and ftTableRows
+   (rows for Word and Excel reports), used by the Focus reports, the
+   College Action Plan Overview and the Area Full Data Export.
    v1.2: the 34 LRA taxonomy themes map to framework tags (FT_LRA_MAP).
    Learning walks, instructional coaching and Quick Capture already record
    themes, so their evidence is tagged from the themes chosen (weight 2,
@@ -291,6 +294,30 @@
     return ftSuggest(text, opts).filter(function (t) { return t.auto; }).map(function (t) { return t.code; });
   }
 
+  // One activity record's tags: saved tags if it has them, otherwise the
+  // rules (summary words, type, learning walk themes, linked focus).
+  function ftCodesFor(r, inherit) {
+    if (r && r.frameworkTags && r.frameworkTags.length) return r.frameworkTags.slice();
+    return ftDefaultCodes((r && (r.summary || r.description || r.text)) || '', { type: r && r.activityType,
+      inherit: inherit, lraThemeIds: ((r && r.lraThemeIds) || []).concat((r && r.hyperThemes) || []) });
+  }
+
+  /* Rows for a report table: [Framework, Part, Records, Meaning], one per
+     tag with at least one record, frameworks in a fixed order. */
+  function ftTableRows(cov, withMeaning) {
+    var rows = [];
+    ['ofsted', 'eie', 'pyramid'].forEach(function (fw) {
+      Object.keys(FT_FRAMEWORKS[fw].tags).forEach(function (t) {
+        var n = cov[fw + ':' + t] || 0;
+        if (!n) return;
+        var row = [FT_FRAMEWORKS[fw].label, FT_FRAMEWORKS[fw].tags[t].label, String(n)];
+        if (withMeaning) row.push(FT_FRAMEWORKS[fw].tags[t].plain);
+        rows.push(row);
+      });
+    });
+    return rows;
+  }
+
   // Tag counts over records that carry frameworkTags (or would, from rules).
   function ftCoverage(records, textOf, typeOf, inherit) {
     var out = {};
@@ -304,6 +331,7 @@
   }
 
   var api = { FT_FRAMEWORKS: FT_FRAMEWORKS, FT_RULES: FT_RULES, ftSuggest: ftSuggest, ftDefaultCodes: ftDefaultCodes,
+    ftCodesFor: ftCodesFor, ftTableRows: ftTableRows,
     FT_LRA_MAP: FT_LRA_MAP, ftLraTagsFor: ftLraTagsFor,
     FT_RAG_MAP: FT_RAG_MAP, ftRagByTag: ftRagByTag, ftFedByRag: ftFedByRag, ftRagTagsFor: ftRagTagsFor,
     ftLabel: ftLabel, ftPlain: ftPlain, ftIsCode: ftIsCode, ftAllCodes: ftAllCodes, ftParseList: ftParseList, ftCoverage: ftCoverage };

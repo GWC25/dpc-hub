@@ -1,4 +1,5 @@
-// DPC Hub · js/focusreport.js · v1.1 · September 2026
+// DPC Hub · js/focusreport.js · v1.2 · 30/11/26 · framework coverage table in Word, Framework tags column and Frameworks sheet in Excel, for single and combined reports
+// v1.1 · September 2026
 // v1.1 — combined report across every active focus, which is what a
 // review conversation actually asks for. One focus at a time answers
 // "how is the task force going"; the combined report answers "what have
@@ -112,8 +113,13 @@ function buildFocusReportModel(focus, scope) {
     figures.add(String(Number(y))); figures.add(String(Number(mo))); figures.add(String(Number(da)));
   });
 
+  // Framework coverage: each record's saved tags, or the Hub's rules.
+  const ftCov = {};
+  if (typeof ftCodesFor === 'function') acts.forEach(a => ftCodesFor(a, focus.frameworkTags || []).forEach(c => { ftCov[c] = (ftCov[c] || 0) + 1; }));
+  Object.values(ftCov).forEach(fig);
+
   return {
-    focus, scope, acts, instruments, milestones: ms, progress: prog, resources,
+    focus, scope, acts, instruments, milestones: ms, progress: prog, resources, ftCov,
     period, areasReached, areaTotal, denomAreas,
     scopeLabel: scoped.scopeLabel, totalBeforeScope: scoped.total,
     isScoped: scoped.total !== scoped.scoped,
@@ -247,6 +253,8 @@ function buildFocusReportDocx(model, sections) {
     });
   }
 
+  _frFrameworkBlocks(blocks, m.ftCov, m.acts.length);
+
   blocks.push({ type: 'heading', level: 2, text: 'Progress' });
   blocks.push({ type: 'para', text: sections.progress });
   if (m.milestones.length) {
@@ -296,7 +304,7 @@ function buildFocusReportXlsx(model, sections) {
     return hit ? hit.title : '';
   };
 
-  const activity = [['Date', 'Area', 'Instrument', 'Summary', 'Milestone', 'Resources']];
+  const activity = [['Date', 'Area', 'Instrument', 'Summary', 'Milestone', 'Resources', 'Framework tags']];
   m.acts.forEach(a => {
     const msLink = (a.links || []).find(l => l && l.type === ACTIVITY_LINK_TYPES.MILESTONE);
     const res = (a.links || []).filter(l => l && l.type === ACTIVITY_LINK_TYPES.RESOURCE);
@@ -305,6 +313,7 @@ function buildFocusReportXlsx(model, sections) {
       typeof activityTypeLabel === 'function' ? activityTypeLabel(a.activityType) : a.activityType,
       a.summary || '', msLink ? msTitle(msLink.id) : '',
       res.map(r => r.title || r.url).join('; '),
+      _frTagLabels(a, m.focus.frameworkTags || []),
     ]);
   });
 
@@ -340,6 +349,7 @@ function buildFocusReportXlsx(model, sections) {
     { name: 'Summary',    rows: summary },
     { name: 'Activity',   rows: activity },
     { name: 'Milestones', rows: milestones },
+    { name: 'Frameworks', rows: _frFrameworkSheet(m.ftCov, m.acts) },
     { name: 'Report text', rows: prose },
   ]);
 }
@@ -399,8 +409,12 @@ function buildCombinedReportModel(focuses, scope) {
     .forEach(n => { if (typeof n === 'number' && isFinite(n)) figures.add(String(n)); });
   instruments.forEach(i => { figures.add(String(i.count)); figures.add(String(i.areas.size)); });
 
+  const ftCov = {};
+  if (typeof ftCodesFor === 'function') unique.forEach(a => ftCodesFor(a, []).forEach(c => { ftCov[c] = (ftCov[c] || 0) + 1; }));
+  Object.values(ftCov).forEach(n => figures.add(String(n)));
+
   return {
-    models, focuses: list, acts: unique, instruments, areasReached, areaTotal, denomAreas,
+    models, focuses: list, acts: unique, instruments, areasReached, areaTotal, denomAreas, ftCov,
     period, progress, shared, figures,
     scope, scopeLabel: models.length ? models[0].scopeLabel : 'all areas',
     isScoped: models.some(m => m.isScoped),
@@ -462,6 +476,8 @@ function buildCombinedReportDocx(model, sections) {
       }),
     });
   }
+
+  _frFrameworkBlocks(blocks, m.ftCov, m.acts.length);
 
   blocks.push({ type: 'heading', level: 2, text: 'Progress' });
   blocks.push({ type: 'para', text: sections.progress });
@@ -548,6 +564,32 @@ function buildCombinedReportXlsx(model, sections) {
     { name: 'Focuses',    rows: focuses },
     { name: 'Activity',   rows: activity },
     { name: 'Milestones', rows: milestones },
+    { name: 'Frameworks', rows: _frFrameworkSheet(m.ftCov, m.acts) },
     { name: 'Report text', rows: prose },
   ]);
+}
+
+// ── Framework coverage (30/11/26) ───────────────────────────────
+// Computed from the records, like every other figure here. Records
+// tagged on import count as tagged; older records count by the Hub's
+// rules (framework-tags.js), and the Excel sheet says how many.
+function _frFrameworkBlocks(blocks, cov, total) {
+  if (typeof ftTableRows !== 'function' || !cov) return;
+  const rows = ftTableRows(cov, false);
+  if (!rows.length) return;
+  blocks.push({ type: 'heading', level: 2, text: 'Framework coverage' });
+  blocks.push({ type: 'para', text: `How the ${total} linked ${_frPlural(total, 'record')} sit against the Ofsted further education and skills toolkit (for use from September 2026), the college Equity in Education model and the Digital Learning Pyramid. A record can count under more than one heading.` });
+  blocks.push({ type: 'table', caption: 'Framework coverage', head: ['Framework', 'Part', 'Records'], rows });
+}
+function _frTagLabels(a, inherit) {
+  if (typeof ftCodesFor !== 'function') return '';
+  const codes = ftCodesFor(a, inherit);
+  return codes.map(c => ftLabel(c)).join('; ') + (codes.length && !(a.frameworkTags && a.frameworkTags.length) ? ' (by rule)' : '');
+}
+function _frFrameworkSheet(cov, acts) {
+  const head = [['Framework', 'Part', 'Records', 'Meaning']];
+  if (typeof ftTableRows !== 'function') return head;
+  const saved = (acts || []).filter(a => a.frameworkTags && a.frameworkTags.length).length;
+  return head.concat(ftTableRows(cov || {}, true).map(r => [r[0], r[1], Number(r[2]), r[3]]))
+    .concat([[], ['Records with saved tags', '', saved, 'The rest are counted by the Hub rules, from summary words, type and learning walk themes']]);
 }
