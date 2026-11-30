@@ -1,4 +1,5 @@
-// DPC Hub · js/reports.js · v1.8 · 30/11/26 · framework views: College Action Plan Overview ends with "By framework" (RAG scores and open actions by Ofsted area, Equity in Education step, Pyramid layer); Area Full Data Export adds a Frameworks sheet
+// DPC Hub · js/reports.js · v1.9 · 30/11/26 · Preview now sits straight under the report list, above the options
+// v1.8 · 30/11/26 · framework views: College Action Plan Overview ends with "By framework" (RAG scores and open actions by Ofsted area, Equity in Education step, Pyramid layer); Area Full Data Export adds a Frameworks sheet
 // v1.7 · 09/11/26 · Area Full Data Export: Round column, DA&I Confidence and Risk Items sheets, Copilot assessment-framework prompt
 // v1.6 · 20/10/26 · adds DA&I AP College Pack (ap-college-pack.js)
 // v1.5 · 13/10/26 · My week report: this week, last week or last fortnight
@@ -111,6 +112,10 @@ function initReports() {
         </div>
       </div>
 
+      <div id="rep-preview-panel" class="card" style="display:none;margin-bottom:var(--space-lg);">
+        <h3 style="font-size:var(--text-lg);font-weight:var(--font-bold);color:var(--color-navy);padding-bottom:var(--space-sm);margin-bottom:var(--space-md);border-bottom:1px solid var(--color-border);">Preview</h3>
+        <div id="rep-preview-body"></div>
+      </div>
       <div id="rep-options-panel" class="card" style="display:none;margin-bottom:var(--space-lg);">
         <h3 id="rep-options-title" style="font-size:var(--text-lg);font-weight:var(--font-bold);color:var(--color-navy);padding-bottom:var(--space-sm);margin-bottom:var(--space-md);border-bottom:1px solid var(--color-border);">Options</h3>
         <div id="rep-options-body"></div>
@@ -121,10 +126,6 @@ function initReports() {
         <div id="rep-status" role="status" aria-live="polite" style="margin-top:8px;display:none;"></div>
       </div>
 
-      <div id="rep-preview-panel" class="card" style="display:none;">
-        <h3 style="font-size:var(--text-lg);font-weight:var(--font-bold);color:var(--color-navy);padding-bottom:var(--space-sm);margin-bottom:var(--space-md);border-bottom:1px solid var(--color-border);">Preview</h3>
-        <div id="rep-preview-body"></div>
-      </div>
     </div>`;
 
   el.querySelectorAll('.rep-type-btn').forEach(btn => {

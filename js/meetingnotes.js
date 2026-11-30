@@ -3,8 +3,8 @@
    Meeting notes page (October 2026).
    v1.6 · 30/11/26 · imports can now create or update a Current Focus and
    add milestones to its action plan; every item shows its framework tags
-   (Ofsted toolkit, Equity in Education, Digital Learning Pyramid), auto
-   ticked where the rules are sure and offered where they are not.
+   (Ofsted toolkit, Equity in Education, Digital Learning Pyramid). Every
+   tag with a reason is ticked; untick any whose reason does not hold.
 
    The digital twin of the printed two-page meeting notes template
    (print/meeting-notes-template.html). Two ways in, one way through:
@@ -112,7 +112,8 @@ function initMeetingNotes() {
       .mn-chip--tag { border:1px solid var(--color-teal); }
       .mn-tags { margin-top:6px; }
       .mn-tags summary { cursor:pointer; font-size:var(--text-xs); color:var(--color-navy); font-weight:bold; min-height:24px; }
-      .mn-tags label { display:flex; gap:6px; align-items:flex-start; font-size:var(--text-xs); margin:4px 0; }
+      .mn-tags label { display:flex; gap:10px; align-items:flex-start; font-size:var(--text-sm); margin:6px 0; min-height:24px; cursor:pointer; }
+      .mn-tags input[type="checkbox"] { flex:0 0 auto; width:20px; height:20px; margin:2px 0 0; accent-color:var(--color-teal); }
       .mn-tags .mn-why { color:var(--color-slate); display:block; }
       .mn-extra { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; margin-top:6px; }
       .mn-extra details summary { cursor:pointer; color:var(--color-navy); font-size:var(--text-sm); text-decoration:underline; min-height:24px; }

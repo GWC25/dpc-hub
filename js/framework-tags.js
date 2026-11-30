@@ -1,5 +1,7 @@
 /* ================================================================
-   framework-tags.js — DPC Hub · v1.3 · 30/11/26
+   framework-tags.js — DPC Hub · v1.4 · 30/11/26
+   v1.4: every suggested tag is ticked. Each one carries a reason, so it
+   is reported against; untick in the review if the reason does not hold.
    v1.3: ftCodesFor (one record's tags, saved or by rule) and ftTableRows
    (rows for Word and Excel reports), used by the Focus reports, the
    College Action Plan Overview and the Area Full Data Export.
@@ -26,8 +28,9 @@
    How suggestions work
      Plain rules, no AI. Each rule looks for words in the text (and
      optionally the evidence type) and adds weight to one or more tags.
-     A tag with weight 2 or more is ticked automatically ("auto"); a
-     tag with weight 1 is offered but left unticked ("suggested").
+     Every tag a rule gives a reason for is ticked (Graeme, 30/11/26: if
+     there is a rationale it goes in, because each tag is reported
+     against). Weight still orders the list, strongest first.
      Tags already set on the linked focus are inherited at weight 1.
      Every suggestion carries the reason, in plain words, so the
      language is learned by seeing it applied.
@@ -147,7 +150,7 @@
       why: 'Making inclusive practice ordinary for every learner sits in Digital Inclusion.' }
   ];
 
-  var FT_AUTO = 2;
+  var FT_AUTO = 1;
 
   // Each RAG dimension and the tags it evidences. Agreed 30/11/26; see
   // Files 04-quality-and-evidence/quality-reference/toolkit-v2-review.md.
