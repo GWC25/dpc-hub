@@ -1,4 +1,4 @@
-// DPC Hub · js/currentfocus.js · v2.5 · 30/11/26 · framework coverage on the board (Ofsted toolkit, Equity in Education, Digital Learning Pyramid)
+// DPC Hub · js/currentfocus.js · v2.5 · 30/11/26 · framework coverage on the board (Ofsted toolkit, Equity in Education, Digital Learning Pyramid); learning walk themes count too (framework-tags.js v1.2)
 // v2.4 · 09/11/26 · milestone placeholders reworded to clear a false Data check match
 // v2.3 · September 2026
 // v2.3 — action plan import and export (js/actionplan-io.js): Export plan,

@@ -1,5 +1,9 @@
 /* ================================================================
-   framework-tags.js — DPC Hub · v1.1 · 30/11/26
+   framework-tags.js — DPC Hub · v1.2 · 30/11/26
+   v1.2: the 34 LRA taxonomy themes map to framework tags (FT_LRA_MAP).
+   Learning walks, instructional coaching and Quick Capture already record
+   themes, so their evidence is tagged from the themes chosen (weight 2,
+   ticked) as well as from the words in the summary.
    v1.1: the eight RAG dimensions map to framework tags (FT_RAG_MAP), so
    every area RAG score also reads as a score by Ofsted evaluation area,
    Equity in Education step and Pyramid layer (ftRagByTag).
@@ -173,6 +177,52 @@
     return out;
   }
 
+  // LRA taxonomy theme (schema.js LRA_TAXONOMY) -> tags. 30/11/26.
+  var FT_LRA_MAP = {
+    // Planning and Sequencing of Learning
+    LI:  ['ofsted:ctt', 'eie:plan'],
+    BB:  ['ofsted:ctt'],
+    SP:  ['ofsted:ctt', 'ofsted:inclusion', 'eie:assess'],
+    LL:  ['ofsted:ctt'],
+    // Inclusive TLA & SEND
+    PL:  ['ofsted:inclusion', 'eie:assess'],
+    AR:  ['ofsted:inclusion', 'ofsted:ctt', 'eie:do', 'pyramid:foundations'],
+    ARD: ['ofsted:inclusion', 'ofsted:ctt', 'eie:do', 'pyramid:foundations'],
+    LL2: ['ofsted:achievement', 'ofsted:ctt'],
+    NS:  ['ofsted:achievement', 'ofsted:ctt'],
+    // Inclusive Learning Environment
+    LE:  ['ofsted:participation'],
+    LED: ['ofsted:ctt', 'ofsted:inclusion', 'pyramid:foundations'],
+    RL:  ['ofsted:participation'],
+    PR:  ['ofsted:participation'],
+    BR:  ['ofsted:participation'],
+    EAS: ['ofsted:inclusion', 'eie:do'],
+    // Modelling and Professional Language
+    PC:  ['ofsted:ctt'],
+    LM:  ['ofsted:ctt'],
+    SSL: ['ofsted:ctt', 'ofsted:achievement'],
+    ISV: ['ofsted:skills', 'ofsted:ctt'],
+    // Engagement, Collaboration and Independence
+    AL:  ['ofsted:ctt', 'ofsted:achievement'],
+    AE:  ['ofsted:ctt'],
+    SS:  ['ofsted:inclusion', 'eie:review'],
+    CL:  ['ofsted:ctt'],
+    LI2: ['ofsted:inclusion', 'ofsted:participation', 'eie:review'],
+    AT:  ['ofsted:inclusion', 'eie:do', 'pyramid:inclusion'],
+    // Assessment, Feedback and Progress
+    CU:  ['ofsted:ctt', 'eie:assess'],
+    EQ:  ['ofsted:ctt'],
+    EF:  ['ofsted:ctt'],
+    EA:  ['ofsted:ctt', 'ofsted:achievement', 'eie:assess'],
+    AP:  ['ofsted:inclusion', 'ofsted:ctt', 'eie:do'],
+    // Personal Development and Wellbeing
+    RTL: ['ofsted:participation'],
+    RTW: ['ofsted:participation', 'ofsted:skills'],
+    RFL: ['ofsted:participation'],
+    FS:  ['ofsted:achievement', 'ofsted:participation']
+  };
+  function ftLraTagsFor(themeId) { return (FT_LRA_MAP[themeId] || []).slice(); }
+
   // True when at least one RAG dimension evidences the tag. Tags no
   // dimension feeds (Participation and development, Skills needs,
   // Safeguarding) are left out of the RAG views rather than shown empty.
@@ -225,6 +275,11 @@
       if (!hit) return;
       Object.keys(r.tags).forEach(function (code) { add(code, r.tags[code], r.why); });
     });
+    (opts.lraThemeIds || []).forEach(function (th) {
+      var label = (typeof root.LRA_TAXONOMY !== 'undefined')
+        ? ((root.LRA_TAXONOMY.reduce(function (all, c) { return all.concat(c.themes); }, []).filter(function (t) { return t.id === th; })[0] || {}).label || th) : th;
+      (FT_LRA_MAP[th] || []).forEach(function (code) { add(code, 2, 'Learning walk theme: ' + label + '.'); });
+    });
     (opts.inherit || []).forEach(function (code) { if (ftIsCode(code)) add(code, 1, 'The focus it is linked to carries this tag.'); });
     return Object.keys(score).map(function (code) {
       return { code: code, label: ftLabel(code), weight: score[code], auto: score[code] >= FT_AUTO, why: why[code] };
@@ -241,13 +296,15 @@
     var out = {};
     (records || []).forEach(function (r) {
       var codes = (r.frameworkTags && r.frameworkTags.length) ? r.frameworkTags
-        : ftDefaultCodes(textOf(r), { type: typeOf ? typeOf(r) : null, inherit: inherit });
+        : ftDefaultCodes(textOf(r), { type: typeOf ? typeOf(r) : null, inherit: inherit,
+            lraThemeIds: (r.lraThemeIds || []).concat(r.hyperThemes || []) });
       codes.forEach(function (c) { out[c] = (out[c] || 0) + 1; });
     });
     return out;
   }
 
   var api = { FT_FRAMEWORKS: FT_FRAMEWORKS, FT_RULES: FT_RULES, ftSuggest: ftSuggest, ftDefaultCodes: ftDefaultCodes,
+    FT_LRA_MAP: FT_LRA_MAP, ftLraTagsFor: ftLraTagsFor,
     FT_RAG_MAP: FT_RAG_MAP, ftRagByTag: ftRagByTag, ftFedByRag: ftFedByRag, ftRagTagsFor: ftRagTagsFor,
     ftLabel: ftLabel, ftPlain: ftPlain, ftIsCode: ftIsCode, ftAllCodes: ftAllCodes, ftParseList: ftParseList, ftCoverage: ftCoverage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -1,3 +1,4 @@
+// v1.5 · 30/11/26 · RAG tab: "Evidence by framework" counts all logged activity by tag, using learning walk themes
 // v1.4 · 30/11/26 · RAG tab: "College by framework" table (Ofsted evaluation areas, Equity in Education, Pyramid) from the area scores
 // Job A5 (09/09/26): AFI counts here exclude strengths — see isGapAFI().
 // DPC Hub · js/dashboard.js · v1.3 · 02/10/26 · Session RAG-3 — Support Priorities tab redesigned; Loops Overview and RAG table count areas for improvement only (no strengths)
@@ -267,7 +268,34 @@ function _renderRAGFramework(areas) {
         <caption style="text-align:left;font-weight:bold;color:var(--color-navy);padding:4px 0;">${_dEsc(FT_FRAMEWORKS[fw].long)}</caption>
         <thead><tr>${th('Part of the framework')}${th('College average')}${th('Areas scored')}${th('Areas below 2.5')}</tr></thead>
         <tbody>${rows(fw)}</tbody>
-      </table>`).join('')}`;
+      </table>`).join('')}
+    ${_renderEvidenceByFramework(areas)}`;
+}
+
+// All logged activity for the areas shown (plus cross-college activity
+// when no filter narrows the areas), counted by framework tag. Tags saved
+// on import count as saved; older records count by the rules, including
+// their learning walk themes. Covers every tag, not only RAG-fed ones.
+function _renderEvidenceByFramework(areas) {
+  if (typeof getAllActivities !== 'function' || typeof ftCoverage !== 'function') return '';
+  const codes = new Set(areas.map(a => a.areaCode));
+  const allAreas = (_getAreas() || []).length === areas.length;
+  const acts = getAllActivities().filter(a => a.areaCode ? codes.has(a.areaCode) : allAreas);
+  if (!acts.length) return '';
+  const cov = ftCoverage(acts, a => a.summary || '', a => a.activityType, []);
+  const tagged = acts.filter(a => a.frameworkTags && a.frameworkTags.length).length;
+  return `
+    <h3 style="font-size:var(--text-base);font-weight:bold;color:var(--color-navy);margin:var(--space-lg) 0 var(--space-xs);">Evidence by framework</h3>
+    <p style="font-size:var(--text-xs);color:var(--color-muted);margin-bottom:var(--space-sm);">${acts.length} logged record${acts.length === 1 ? '' : 's'}${allAreas ? ', including cross-college activity' : ' for the areas shown'}. ${tagged} carry saved tags; the rest are counted by the Hub's rules, including their learning walk themes. A record can count under several tags.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--space-md);">
+      ${['ofsted', 'eie', 'pyramid'].map(fw => `
+        <div style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-md);">
+          <p style="font-size:var(--text-xs);font-weight:bold;color:var(--color-slate);margin-bottom:var(--space-xs);">${_dEsc(FT_FRAMEWORKS[fw].long)}</p>
+          <ul style="list-style:none;padding:0;margin:0;">
+            ${Object.keys(FT_FRAMEWORKS[fw].tags).map(t => { const n = cov[fw + ':' + t] || 0; return `<li style="display:flex;justify-content:space-between;gap:var(--space-sm);font-size:var(--text-sm);padding:2px 0;color:${n ? 'var(--color-navy)' : 'var(--color-muted)'};"><span>${_dEsc(FT_FRAMEWORKS[fw].tags[t].label)}</span><span style="font-weight:bold;">${n}</span></li>`; }).join('')}
+          </ul>
+        </div>`).join('')}
+    </div>`;
 }
 
 // ── Numerical Impact (Session 41) ─────────────────────────────────
