@@ -88,7 +88,8 @@
     // 30/11/26: framework and publication names used in focuses.
     'Case Studies','Case Study','Careers Impact','Impact Report','Future Skills','Skills Framework','Skills England','Jisc Discovery','Discovery Tool',
     'Skills Assessment','Digital Skills','National Curriculum','Ofsted Achievement','Achievement Area','Social Action','Brighter Futures','Creating Brighter',
-    'Further Education','Inspection Toolkit','Learning Pyramid','Digital Learning'];
+    'Further Education','Inspection Toolkit','Learning Pyramid','Digital Learning',
+    'Inclusion Day','Accessibility Confidence','Confidence Check','Super Six','Accessibility And'];
 
   function _isNone(v) { return v == null || /^\s*(none|n\/a|-)?\s*$/i.test(String(v)); }
 

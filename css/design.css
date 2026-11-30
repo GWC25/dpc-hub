@@ -359,6 +359,18 @@ ul, ol { list-style: none; }
   font-weight: var(--font-bold);
 }
 
+/* Showcase chain of change (30/11/26): a left-to-right flow with arrows
+   on wide screens, stacking on narrow ones. */
+.sc-chain { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+@media (min-width: 1200px) {
+  .sc-chain { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px; }
+  .sc-chain__step { position: relative; }
+  .sc-chain__step:not(:last-child)::after {
+    content: ""; position: absolute; right: -18px; top: 50%; width: 0; height: 0;
+    border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 10px solid var(--color-slate);
+  }
+}
+
 /* Section tabs (30/11/26): pages that sit inside Areas, DA&I progress
    and Meeting notes show their siblings as a row of links at the top. */
 .hub-section-tabs { margin: 0 0 var(--space-lg); border-bottom: 2px solid var(--color-border); }

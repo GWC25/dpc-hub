@@ -1,4 +1,5 @@
-// DPC Hub · js/showcase.js · v1.1 · 30/11/26 · chain of change: your own context line on each link and evidence behind every figure; confidence chart aligned, with the same-people comparison; every framework cell opens its records; a count of focus lines to review
+// DPC Hub · js/showcase.js · v1.2 · 30/11/26 · every number opens a report of what is behind it (training, coaching, learning walks, resources with why and where they went, areas reached); confidence bars open the people behind them; chain of change redrawn as a flow; learner digital skills explained and clickable
+// v1.1 · 30/11/26 · chain of change: your own context line on each link and evidence behind every figure; confidence chart aligned, with the same-people comparison; every framework cell opens its records; a count of focus lines to review
 // v1.0 · 30/11/26 · new home page
 // Home has two views of the same data:
 //   Showcase  what has changed and the evidence behind it, for ND, the
@@ -74,7 +75,8 @@ function scLinesToReview() {
 // Every figure that can be opened lists the records behind it, with how
 // the figure was worked out.
 let _scDlgReturn = null;
-function _scOpenEvidence(title, how, rows) {
+function _scOpenEvidence(title, how, rows, opts) {
+  opts = opts || {};
   _scDlgReturn = document.activeElement;
   let host = document.getElementById('sc-dialog');
   if (!host) { host = document.createElement('div'); host.id = 'sc-dialog'; document.body.appendChild(host); }
@@ -84,7 +86,9 @@ function _scOpenEvidence(title, how, rows) {
         <h2 id="sc-dlg-h" style="margin:0;font-size:var(--text-xl);color:var(--color-navy);">${_scEsc(title)}</h2>
         <button type="button" data-sc-close="x" aria-label="Close" style="background:none;border:0;font-size:26px;min-width:44px;min-height:44px;cursor:pointer;color:var(--color-slate);">×</button>
       </div>
+      ${opts.lead ? `<p style="margin:8px 0 0;font-size:var(--text-base);color:var(--color-navy);">${opts.lead}</p>` : ''}
       <p style="margin:8px 0 16px;font-size:var(--text-sm);color:var(--color-slate);"><strong>How this is worked out:</strong> ${how}</p>
+      ${(opts.actions || []).length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">${opts.actions.map((a, i) => `<button type="button" class="btn btn--ghost btn--sm" data-sc-act="${i}">${_scEsc(a.label)}</button>`).join('')}</div>` : ''}
       ${rows.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:var(--text-sm);">
         <thead><tr>${Object.keys(rows[0]).map(h => `<th scope="col" style="text-align:left;padding:6px 8px;border-bottom:2px solid var(--color-border);color:var(--color-slate);">${_scEsc(h)}</th>`).join('')}</tr></thead>
         <tbody>${rows.map(r => `<tr>${Object.values(r).map(v => `<td style="padding:6px 8px;border-bottom:1px solid var(--color-border);vertical-align:top;">${_scEsc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
@@ -94,6 +98,7 @@ function _scOpenEvidence(title, how, rows) {
   const esc = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
   document.addEventListener('keydown', esc, true);
   host.querySelectorAll('[data-sc-close]').forEach(el => el.addEventListener('click', e => { if (el.dataset.scClose === 'x' || e.target === el) close(); }));
+  host.querySelectorAll('[data-sc-act]').forEach(b => b.addEventListener('click', () => { const a = opts.actions[+b.dataset.scAct]; host.innerHTML = ''; document.removeEventListener('keydown', esc, true); a.run(); }));
   document.getElementById('sc-dlg').focus();
 }
 function _scActRow(a, extra) {
@@ -107,13 +112,27 @@ function _scActs() { return typeof getAllActivities === 'function' ? getAllActiv
 function _scAreas() { return ((window.DPC_DATA.areas && window.DPC_DATA.areas.areas) || []).filter(a => !a.archived); }
 function _scFocuses() { return ((window.DPC_DATA.currentFocus && window.DPC_DATA.currentFocus.focuses) || []).filter(f => (f.status || 'active') === 'active'); }
 
+// Every training session in a period: CPD Delivered entries and logged
+// cpd-delivered or Teach Meet activity (from Quick Capture or notes).
+function scTraining(per) {
+  const acts = _scActs().filter(a => _scIn(a.date, per) && ['cpd-delivered', 'teach-meet'].includes(a.activityType))
+    .map(a => ({ kind: 'activity', id: a.activityId, date: a.date, title: String(a.summary || '').split(':')[0].slice(0, 120), area: a.areaCode || 'Cross-college',
+      attendees: a.attendees != null && a.attendees !== '' ? Number(a.attendees) : null, why: String(a.summary || '').split(':').slice(1).join(':').trim(), rec: a }));
+  const del = (((window.DPC_DATA.cpd || {}).deliveredCPD) || []).filter(d => _scIn(d.date, per))
+    .map(d => ({ kind: 'delivered', id: d.id, date: d.date, title: d.title || '', area: d.areaCode || 'Cross-college',
+      attendees: d.attendees != null && d.attendees !== '' ? Number(d.attendees) : null, why: d.notes || '', rec: d }));
+  return acts.concat(del).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
 function scNumbers(p) {
   const count = per => {
     const acts = _scActs().filter(a => _scIn(a.date, per));
     const of = (...types) => acts.filter(a => types.includes(a.activityType));
+    const tr = scTraining(per);
     return {
-      trained: of('cpd-delivered', 'teach-meet').reduce((s, a) => s + (Number(a.attendees) || 0), 0),
-      sessions: of('cpd-delivered', 'teach-meet').length,
+      trained: tr.reduce((s, x) => s + (x.attendees || 0), 0),
+      sessions: tr.length,
+      noCount: tr.filter(x => x.attendees == null).length,
       coaching: of('coaching', 'devobs').length,
       walks: of('learning-walk').length,
       resources: of('resource-created').length,
@@ -245,7 +264,7 @@ function _scRender() {
   const lines = focuses.filter(f => f.showcaseLine && f.showcaseLine.text);
   const toReview = scLinesToReview();
   const reviewIds = new Set(toReview.map(f => f.focusId));
-  const stat = (n, label, sub, module) => `<button type="button" class="sc-go" data-go="${module}" style="${_scCard}text-align:left;cursor:pointer;font:inherit;">
+  const stat = (n, label, sub, report) => `<button type="button" class="sc-report" data-report="${report}" style="${_scCard}text-align:left;cursor:pointer;font:inherit;" aria-label="${_scEsc(label)}: open the report">
       <span style="display:block;font-size:34px;font-weight:700;color:var(--color-navy);line-height:1.1;">${n}</span>
       <span style="display:block;font-size:var(--text-sm);font-weight:700;color:var(--color-slate);margin-top:2px;">${_scEsc(label)}</span>
       <span style="display:block;font-size:13px;margin-top:4px;">${sub}</span></button>`;
@@ -258,12 +277,17 @@ function _scRender() {
     return `${c && c.text ? `<p style="margin:8px 0 0;font-size:var(--text-sm);color:var(--color-navy);background:var(--color-white);border-radius:6px;padding:8px;">${_scEsc(c.text)}<br><span style="font-size:12px;color:var(--color-slate);">Your context, ${_scEsc(c.period || '')}</span></p>` : ''}
       <button type="button" class="btn btn--ghost btn--sm sc-ctx-edit" data-ctx="${id}" style="margin-top:6px;min-height:36px;">${c && c.text ? 'Edit context' : 'Add context'}<span class="sr-only"> for ${_scEsc(label)}</span></button>`;
   };
-  const link = (n, ok, title, body, tag, id, evidence) => `<li style="border:2px ${ok ? 'solid var(--color-teal)' : 'dashed var(--color-amber)'};border-radius:10px;padding:14px;background:${ok ? 'var(--color-teal-lt)' : 'var(--color-amber-lt)'};display:flex;flex-direction:column;">
-      <p style="margin:0;font-size:12px;font-weight:700;color:${ok ? '#0F5F58' : '#92400E'};">${n}. ${_scEsc(tag)}</p>
+  const linkBtn = 'background:none;border:0;padding:0 2px;min-height:44px;font:inherit;font-size:var(--text-sm);font-weight:700;color:#0F5F58;text-decoration:underline;text-underline-offset:3px;cursor:pointer;';
+  const link = (n, ok, title, body, tag, id, evidence, metric) => `<li class="sc-chain__step" style="border-radius:12px;padding:16px;background:${ok ? 'var(--color-white)' : 'var(--color-amber-lt)'};border:1px solid ${ok ? 'var(--color-border)' : 'var(--color-amber)'};border-top:6px solid ${ok ? 'var(--color-teal)' : 'var(--color-amber)'};display:flex;flex-direction:column;">
+      <p style="margin:0;font-size:12px;font-weight:700;letter-spacing:0.04em;color:${ok ? '#0F5F58' : '#92400E'};">STEP ${n}: ${_scEsc(tag)}</p>
+      <p style="margin:8px 0 0;font-size:30px;line-height:1.1;font-weight:700;color:${ok ? 'var(--color-navy)' : '#92400E'};">${metric || (ok ? '' : 'Gap')}</p>
       <p style="margin:6px 0 0;font-size:var(--text-base);font-weight:700;color:var(--color-navy);">${_scEsc(title)}</p>
-      <p style="margin:6px 0 0;font-size:var(--text-sm);color:var(--color-slate);">${body}</p>
-      ${evidence ? `<button type="button" class="btn btn--ghost btn--sm sc-ev" data-ev="${id}" style="margin-top:6px;min-height:36px;align-self:flex-start;">See the evidence<span class="sr-only"> for ${_scEsc(title)}</span></button>` : ''}
-      ${ctxBlock(id, title)}</li>`;
+      <p style="margin:4px 0 0;font-size:var(--text-sm);color:var(--color-slate);flex:1;">${body}</p>
+      ${ctx[id] && ctx[id].text && _scEditingCtx !== id ? `<p style="margin:10px 0 0;font-size:var(--text-sm);font-style:italic;color:var(--color-navy);border-left:3px solid var(--color-teal);padding-left:8px;">${_scEsc(ctx[id].text)}</p>` : ''}
+      ${_scEditingCtx === id ? ctxBlock(id, title) : `<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;border-top:1px solid var(--color-border);">
+        ${evidence ? `<button type="button" class="sc-ev" data-ev="${id}" style="${linkBtn}">Evidence<span class="sr-only"> for ${_scEsc(title)}</span></button>` : ''}
+        <button type="button" class="sc-ctx-edit" data-ctx="${id}" style="${linkBtn}">${ctx[id] && ctx[id].text ? 'Edit context' : 'Add context'}<span class="sr-only"> for ${_scEsc(title)}</span></button></div>`}
+    </li>`;
 
   const focusCard = f => {
     const ms = f.milestones || [];
@@ -286,14 +310,14 @@ function _scRender() {
   // below, so a long label never lifts a bar.
   const chart = pts => {
     const H = 180;
-    return `<div role="img" aria-label="${_scEsc(pts.map(x => `${x.label}: ${x.pending ? 'awaiting the form' : x.v != null ? _scFmt(x.v) + ' of 5' : 'no data'}`).join('; '))}">
+    return `<div role="group" aria-label="Confidence chart. Select a bar for the people behind it.">
       <div style="display:flex;gap:8px;">
         <div aria-hidden="true" style="display:flex;flex-direction:column;justify-content:space-between;height:${H + 22}px;box-sizing:border-box;font-size:12px;color:var(--color-slate);text-align:right;padding-top:22px;">${[5, 4, 3, 2, 1, 0].map(t => `<span style="line-height:0;">${t}</span>`).join('')}</div>
         <div style="flex:1;">
           <div style="display:flex;gap:14px;align-items:flex-end;height:${H + 22}px;border-bottom:2px solid var(--color-slate);background:repeating-linear-gradient(to top, transparent 0, transparent ${H / 5 - 1}px, var(--color-border) ${H / 5 - 1}px, var(--color-border) ${H / 5}px);">
-            ${pts.map(x => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0;">
+            ${pts.map(x => `<button type="button" ${x.key && !x.pending ? `class="sc-bar" data-bar="${x.key}"` : 'disabled'} aria-label="${_scEsc(x.label)}: ${x.pending ? 'awaiting the form' : x.v != null ? _scFmt(x.v) + ' of 5 from ' + x.n + ' people. Open the people' : 'no data'}" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0;background:none;border:0;padding:0;font:inherit;cursor:${x.key && !x.pending ? 'pointer' : 'default'};">
               <span style="font-size:var(--text-sm);font-weight:700;color:var(--color-navy);margin-bottom:4px;">${x.pending ? 'Due' : x.v != null ? _scFmt(x.v) : 'None'}</span>
-              <div style="width:100%;height:${x.pending ? H : Math.max(Math.round((x.v || 0) / 5 * H), 2)}px;${x.pending ? 'border:2px dashed var(--color-teal);box-sizing:border-box;' : x.muted ? 'background:var(--color-muted);' : 'background:var(--color-teal);'}border-radius:6px 6px 0 0;"></div></div>`).join('')}
+              <span style="display:block;width:100%;height:${x.pending ? H : Math.max(Math.round((x.v || 0) / 5 * H), 2)}px;${x.pending ? 'border:2px dashed var(--color-teal);box-sizing:border-box;' : x.muted ? 'background:var(--color-muted);' : 'background:var(--color-teal);'}border-radius:6px 6px 0 0;"></span></button>`).join('')}
           </div>
           <div style="display:flex;gap:14px;margin-top:6px;">${pts.map(x => `<span style="flex:1;font-size:12px;text-align:center;color:var(--color-slate);min-width:0;">${_scEsc(x.label)}${x.n ? `<br>${x.n} ${x.n === 1 ? 'person' : 'people'}` : ''}</span>`).join('')}</div>
         </div>
@@ -346,25 +370,25 @@ function _scRender() {
 
     <section aria-labelledby="sc-nums">
       <h2 id="sc-nums" style="${_scH2}">${_scEsc(p.name)} in numbers</h2>
-      <p style="${_scSub}">From logged activity. Change is against ${_scEsc(p.prev ? p.prev.name : 'the period before')}. Select a figure to open where it comes from.</p>
+      <p style="${_scSub}">From logged activity. Change is against ${_scEsc(p.prev ? p.prev.name : 'the period before')}. Select a figure for the report behind it.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;">
-        ${stat(nums.now.trained, 'People trained', `${nums.now.sessions} session${nums.now.sessions === 1 ? '' : 's'}. ${_scChange(nums.now.trained, nums.prev && nums.prev.trained)}`, 'cpd')}
-        ${stat(nums.now.coaching, 'Coaching conversations', _scChange(nums.now.coaching, nums.prev && nums.prev.coaching), 'devobs')}
-        ${stat(nums.now.walks, 'Learning walks', _scChange(nums.now.walks, nums.prev && nums.prev.walks), 'learningwalk')}
-        ${stat(nums.now.resources, 'Resources created', _scChange(nums.now.resources, nums.prev && nums.prev.resources), 'library')}
-        ${stat(`${nums.now.areas}<span style="font-size:18px;color:var(--color-slate);"> of ${areaTotal}</span>`, 'Areas reached', _scChange(nums.now.areas, nums.prev && nums.prev.areas), 'areas')}
+        ${stat(nums.now.trained, 'People trained', `${nums.now.sessions} session${nums.now.sessions === 1 ? '' : 's'}${nums.now.noCount ? `, <span style="color:#92400E;font-weight:700;">${nums.now.noCount} without a number</span>` : ''}. ${_scChange(nums.now.trained, nums.prev && nums.prev.trained)}`, 'training')}
+        ${stat(nums.now.coaching, 'Coaching conversations', _scChange(nums.now.coaching, nums.prev && nums.prev.coaching), 'coaching')}
+        ${stat(nums.now.walks, 'Learning walks', _scChange(nums.now.walks, nums.prev && nums.prev.walks), 'walks')}
+        ${stat(nums.now.resources, 'Resources created', _scChange(nums.now.resources, nums.prev && nums.prev.resources), 'resources')}
+        ${stat(`${nums.now.areas}<span style="font-size:18px;color:var(--color-slate);"> of ${areaTotal}</span>`, 'Areas reached', _scChange(nums.now.areas, nums.prev && nums.prev.areas), 'areasreached')}
       </div>
     </section>
 
     <section aria-labelledby="sc-chain" style="${_scCard}">
       <h2 id="sc-chain" style="${_scH2}">The chain of change</h2>
-      <p style="${_scSub}">From training to learner outcomes. A link with no data yet shows as a gap, with the ask that closes it.</p>
-      <ol style="margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
-        ${link(1, !!(conf && conf.before.avg != null), 'Staff trained and confidence checked', `${nums.now.trained} people trained this period.${conf && conf.before.avg != null ? ` DA&amp;I confidence ${_scFmt(conf.before.avg)} before the day${conf.after.avg != null ? `, ${_scFmt(conf.after.avg)} after` : ''}, out of 5.` : ''}`, 'REACH', 'reach', true)}
-        ${link(2, lwNow.length > 0, 'Tools and accessible practice seen', lwNow.length ? `Seen on ${lwAccess} of ${lwNow.length} learning walk${lwNow.length === 1 ? '' : 's'} this period` : 'No learning walks logged this period', 'PRACTICE', 'practice', lwNow.length > 0)}
-        ${link(3, accAvg != null, 'Areas rated for accessible resources', accAvg != null ? `Average ${_scFmt(accAvg)} of 5 on the RAG Matrix "Accessibility &amp; Inclusion" dimension, across the ${accScores.length} area${accScores.length === 1 ? '' : 's'} scored` : 'No areas scored yet', 'RESOURCES', 'resources', accAvg != null)}
-        ${link(4, false, 'Learners using tools on their own', 'Ask: the SEND team records assistive technology on learner profiles', 'LEARNERS: GAP', 'learners', false)}
-        ${link(5, false, 'Attendance and achievement', 'Baseline: 2025/26 Equity in Education figures. Ask: an assistive technology flag from MIS', 'OUTCOMES: GAP', 'outcomes', false)}
+      <p style="${_scSub}">From training to learner outcomes, left to right. A step with no data yet shows as a gap, with the ask that closes it. Add your own context to say what a figure means.</p>
+      <ol class="sc-chain" style="margin:0;padding:0;list-style:none;">
+        ${link(1, nums.now.trained > 0 || !!(conf && conf.before.avg != null), 'people trained', conf && conf.before.avg != null ? `Confidence ${_scFmt(conf.before.avg)} before the day${conf.after.avg != null ? `, ${_scFmt(conf.after.avg)} after` : ''}, out of 5.` : 'Confidence not imported yet.', 'REACH', 'reach', true, String(nums.now.trained))}
+        ${link(2, lwNow.length > 0, 'learning walks saw accessible practice or tools', lwNow.length ? `Out of ${lwNow.length} learning walk${lwNow.length === 1 ? '' : 's'} this period.` : 'No learning walks logged this period.', 'PRACTICE', 'practice', lwNow.length > 0, lwNow.length ? `${lwAccess}<span style="font-size:18px;color:var(--color-slate);"> of ${lwNow.length}</span>` : '0')}
+        ${link(3, accAvg != null, 'accessible resources rating', accAvg != null ? `Average of the ${accScores.length} area${accScores.length === 1 ? '' : 's'} scored on the RAG Matrix "Accessibility &amp; Inclusion" dimension.` : 'No areas scored yet.', 'RESOURCES', 'resources', accAvg != null, accAvg != null ? `${_scFmt(accAvg)}<span style="font-size:18px;color:var(--color-slate);"> of 5</span>` : '')}
+        ${link(4, false, 'Learners using tools on their own', 'Ask: the SEND team records assistive technology on learner profiles.', 'LEARNERS', 'learners', false)}
+        ${link(5, false, 'Attendance and achievement', 'Baseline: 2025/26 Equity in Education figures. Ask: an assistive technology flag from MIS.', 'OUTCOMES', 'outcomes', false)}
       </ol>
     </section>
 
@@ -377,9 +401,9 @@ function _scRender() {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:12px;align-items:start;">
       <section aria-labelledby="sc-conf" style="${_scCard}">
         <h2 id="sc-conf" style="${_scH2}">DA&amp;I confidence</h2>
-        <p style="${_scSub}">Average self-rated confidence out of 5. Each point is a different group of people; the catch-up is the people who missed the day.</p>
-        ${conf ? chart([{ label: 'Before the day', v: conf.before.avg, n: conf.before.n }, { label: "After the day (How's it going)", v: conf.after.avg, n: conf.after.n },
-            { label: 'Catch-up', v: conf.catchup.avg, n: conf.catchup.n, muted: true }, { label: 'End of Term 2', pending: true }])
+        <p style="${_scSub}">Average self-rated confidence out of 5. Each point is a different group of people; the catch-up is the people who missed the day. Select a bar to see who.</p>
+        ${conf ? chart([{ key: 'before', label: 'Before the day', v: conf.before.avg, n: conf.before.n }, { key: 'after', label: "After the day (How's it going)", v: conf.after.avg, n: conf.after.n },
+            { key: 'catchup', label: 'Catch-up', v: conf.catchup.avg, n: conf.catchup.n, muted: true }, { label: 'End of Term 2', pending: true }])
           + (conf.same && conf.same.n ? `<p style="margin:12px 0 0;font-size:var(--text-sm);"><strong>Same people, before and after:</strong> ${conf.same.n} people, ${_scFmt(conf.same.before)} to ${_scFmt(conf.same.after)}.</p>` : '')
           + ctxBlock('confidence', 'DA&I confidence') : '<p>No DA&amp;I data imported yet.</p>'}
       </section>
@@ -414,10 +438,12 @@ function _scRender() {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:12px;align-items:start;">
       <section aria-labelledby="sc-ds" style="${_scCard}">
         <h2 id="sc-ds" style="${_scH2}">Learner digital skills</h2>
-        <p style="${_scSub}">Ofsted's Achievement area expects learners to develop the digital skills they need to study the curriculum.</p>
-        <p style="margin:0;font-size:40px;font-weight:700;color:var(--color-navy);">${dsScored}<span style="font-size:20px;color:var(--color-slate);"> of ${areaTotal} areas</span></p>
-        <p style="margin:4px 0 10px;font-size:var(--text-sm);">with a Digital Skills Assessment score. ${dsMapped} with specialist skills mapped.</p>
-        <p style="margin:0;font-size:var(--text-sm);">No learner baseline is held yet. That gap is the case for the Learner Digital Skills focus.</p>
+        <p style="${_scSub}">Is each area measuring how its learners' digital skills grow? Ofsted's Achievement area expects learners to develop the digital skills they need to study, and the college says its curriculum seeks improvement in English, maths and digital skills. The college holds no learner baseline yet.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <button type="button" class="sc-report" data-report="dsscored" style="${_scCard}text-align:left;cursor:pointer;font:inherit;padding:14px;"><span style="display:block;font-size:32px;font-weight:700;color:var(--color-navy);">${dsScored}<span style="font-size:16px;color:var(--color-slate);"> of ${areaTotal}</span></span><span style="font-size:var(--text-sm);">areas rated on the RAG "Digital Skills Assessment" dimension</span></button>
+          <button type="button" class="sc-report" data-report="dsmapped" style="${_scCard}text-align:left;cursor:pointer;font:inherit;padding:14px;"><span style="display:block;font-size:32px;font-weight:700;color:var(--color-navy);">${dsMapped}<span style="font-size:16px;color:var(--color-slate);"> of ${areaTotal}</span></span><span style="font-size:var(--text-sm);">areas with their industry digital skills mapped</span></button>
+        </div>
+        ${(() => { const ds = _scFocuses().find(f => /digital skills/i.test(f.title || '')); return ds ? `<button type="button" class="btn btn--ghost btn--sm sc-focus" data-focus="${_scEsc(ds.focusId)}" style="margin-top:12px;">Open the Learner Digital Skills focus</button>` : ''; })()}
       </section>
       <section aria-labelledby="sc-cs" style="${_scCard}">
         <h2 id="sc-cs" style="${_scH2}">Case studies</h2>
@@ -446,7 +472,8 @@ function _scRender() {
     const f = _scFocuses().find(x => x.focusId === b.dataset.focus); if (!f) return;
     f.showcaseLine = null; if (typeof saveCurrentFocus === 'function') saveCurrentFocus(f); _scRender();
   }));
-  main.querySelectorAll('.sc-go').forEach(b => b.addEventListener('click', () => navigateTo(b.dataset.go)));
+  main.querySelectorAll('.sc-report').forEach(b => b.addEventListener('click', () => _scReport(b.dataset.report, p, nums)));
+  main.querySelectorAll('.sc-bar').forEach(b => b.addEventListener('click', () => _scConfidencePeople(b.dataset.bar)));
   main.querySelectorAll('.sc-focus').forEach(b => b.addEventListener('click', () => { navigateTo('currentfocus'); if (typeof _openCFDetail === 'function') _openCFDetail(b.dataset.focus); }));
   main.querySelectorAll('.sc-area').forEach(b => b.addEventListener('click', () => { if (typeof openAreaProfile === 'function') openAreaProfile(b.dataset.area); else navigateTo('areas'); }));
   main.querySelectorAll('.sc-ctx-edit').forEach(b => b.addEventListener('click', () => { _scEditingCtx = b.dataset.ctx; _scRender(); document.getElementById('sc-ctx-' + b.dataset.ctx)?.focus(); }));
@@ -540,4 +567,110 @@ function _scDownloadPack(p, nums, conf, work, fw, focuses, lines) {
   const doc = buildDocx({ title: 'DPC impact pack: ' + p.name,
     subtitle: `Digital Pedagogy Coach, Quality Team. ${_scDate(p.from)} to ${_scDate(p.to)}. Produced ${_scDate(new Date().toISOString())}. Source: DPC Hub, ${nums.now.acts.length} logged records.`, blocks: b });
   downloadBytes(doc, safeFilename('DPC impact pack ' + p.name, 'docx'), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+}
+
+// ── Reports behind each figure (v1.2) ─────────────────────────
+function _scInitials(name) { return String(name || '').trim().split(/\s+/).filter(Boolean).map(w => w[0].toUpperCase()).join('') || 'Unknown'; }
+function _scFocusTitles(a) {
+  const ids = (a.links || []).filter(l => l && l.type === 'focus').map(l => l.id).concat(a.linkedFocusId ? [a.linkedFocusId] : []);
+  const all = (window.DPC_DATA.currentFocus && window.DPC_DATA.currentFocus.focuses) || [];
+  return [...new Set(ids)].map(id => (all.find(f => f.focusId === id) || {}).title).filter(Boolean).join('; ');
+}
+function _scSplit(summary) {
+  const s = String(summary || ''), i = s.indexOf(':');
+  return i > 0 && i < 140 ? { title: s.slice(0, i).trim(), rest: s.slice(i + 1).trim() } : { title: s.slice(0, 120), rest: '' };
+}
+// Where a resource went, from its link and the library's share log.
+function _scWhere(url, shares) {
+  const out = [];
+  const u = String(url || '');
+  if (/sharepoint\.com/i.test(u)) out.push('SharePoint site');
+  else if (/github\.io/i.test(u)) out.push('Public guide site');
+  else if (/github\.com/i.test(u)) out.push('Working files (private)');
+  else if (/teams\.microsoft|teams\.live/i.test(u)) out.push('Teams');
+  else if (/copilot|microsoft\.com/i.test(u)) out.push('Microsoft 365');
+  else if (u) out.push('Web link');
+  (shares || []).forEach(sh => out.push(`Shared with ${(sh.staffIds || []).length} ${(sh.staffIds || []).length === 1 ? 'person' : 'people'}${sh.areaCode ? ' in ' + sh.areaCode : ''}`));
+  return out.join('; ') || 'Not recorded';
+}
+
+function _scReport(kind, p, nums) {
+  const acts = nums.now.acts;
+  const period = `${p.name} (${_scDate(p.from)} to ${_scDate(p.to)})`;
+  if (kind === 'training') {
+    const tr = scTraining(p), missing = tr.filter(x => x.attendees == null).length;
+    _scOpenEvidence('Training delivered: ' + p.name, 'Every CPD Delivered entry and every training session or Teach Meet logged through Quick Capture or notes in ' + period + ', adding up the people recorded at each. A session with no number counts as 0 until you add one on the CPD page.',
+      tr.map(x => ({ Date: _scDate(x.date), Session: x.title, Area: x.area, 'People trained': x.attendees != null ? String(x.attendees) : 'Not recorded', 'Why and content': x.why.slice(0, 260), Focus: x.kind === 'activity' ? _scFocusTitles(x.rec) : '' })),
+      { lead: `<strong>${nums.now.trained} people trained</strong> across ${tr.length} session${tr.length === 1 ? '' : 's'}.${missing ? ` <strong style="color:#92400E;">${missing} session${missing === 1 ? ' has' : 's have'} no number yet</strong>, so the true total is higher.` : ''}`,
+        actions: [{ label: 'Open CPD delivered to add numbers or sessions', run: () => navigateTo('cpd') }] });
+  } else if (kind === 'coaching') {
+    const list = acts.filter(a => ['coaching', 'devobs'].includes(a.activityType)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const people = new Set(list.flatMap(a => a.personRefs || []));
+    _scOpenEvidence('Coaching conversations: ' + p.name, 'Every activity logged as 1:1 coaching or instructional coaching in ' + period + ', from Quick Capture, meeting notes and the From Claude inbox. People are shown by initials, as recorded.',
+      list.map(a => { const sp = _scSplit(a.summary); return { Date: _scDate(a.date), With: (a.personRefs || []).join(', ') || 'Not recorded', Area: a.areaCode || 'Cross-college', Headline: sp.title, 'What we discussed': sp.rest.slice(0, 260), Focus: _scFocusTitles(a) }; }),
+      { lead: (() => { const ar = new Set(list.map(a => a.areaCode).filter(Boolean)).size; return `<strong>${list.length} coaching conversation${list.length === 1 ? '' : 's'}</strong>${people.size ? ` with ${people.size} ${people.size === 1 ? 'person' : 'people'} named` : ''}, across ${ar} area${ar === 1 ? '' : 's'}.`; })(),
+        actions: [{ label: 'Open Meeting notes', run: () => navigateTo('meetingnotes') }] });
+  } else if (kind === 'walks') {
+    const list = acts.filter(a => a.activityType === 'learning-walk').sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const label = id => { try { return (LRA_THEME_INDEX[id] || {}).label || id; } catch (e) { return id; } };
+    _scOpenEvidence('Learning walks: ' + p.name, 'Every learning walk logged in ' + period + ', with the LRA themes chosen on it.',
+      list.map(a => { const sp = _scSplit(a.summary); return { Date: _scDate(a.date), Area: a.areaCode || '', Themes: (a.lraThemeIds || []).concat(a.hyperThemes || []).map(label).join(', '), Headline: sp.title, Notes: sp.rest.slice(0, 220) }; }),
+      { lead: (() => { const ar = new Set(list.map(a => a.areaCode).filter(Boolean)).size; return `<strong>${list.length} learning walk${list.length === 1 ? '' : 's'}</strong> in ${ar} area${ar === 1 ? '' : 's'}.`; })(), actions: [{ label: 'Open Learning Walk', run: () => navigateTo('learningwalk') }] });
+  } else if (kind === 'resources') {
+    const lib = ((window.DPC_DATA.resourceLibrary && window.DPC_DATA.resourceLibrary.entries) || []);
+    const shares = ((window.DPC_DATA.resourceLibrary && window.DPC_DATA.resourceLibrary.shares) || []);
+    const list = acts.filter(a => a.activityType === 'resource-created').sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const rows = list.map(a => {
+      const sp = _scSplit(a.summary), url = a.resourceUrl || ((a.links || []).find(l => l && l.type === 'resource') || {}).url || '';
+      const entry = lib.find(e => (url && e.url === url) || (e.title && sp.title && e.title.toLowerCase() === sp.title.toLowerCase()));
+      return { Date: _scDate(a.date), Resource: sp.title, 'Why it was made': sp.rest.slice(0, 260), 'Where it went': _scWhere(url || (entry && entry.url), entry ? shares.filter(s => s.resourceId === entry.resourceId) : []), Focus: _scFocusTitles(a) };
+    });
+    const extra = lib.filter(e => e.type === 'dpc-created' && _scIn(e.createdAt, p) && !rows.some(r => r.Resource.toLowerCase() === String(e.title || '').toLowerCase()))
+      .map(e => ({ Date: _scDate(e.createdAt), Resource: e.title || '', 'Why it was made': String(e.description || '').slice(0, 260), 'Where it went': _scWhere(e.url, shares.filter(s => s.resourceId === e.resourceId)), Focus: '' }));
+    const all = rows.concat(extra);
+    const sp = all.filter(r => /SharePoint/.test(r['Where it went'])).length;
+    _scOpenEvidence('Resources created: ' + p.name, 'Every resource logged as created in ' + period + ', plus resources you added to the Resource Library as DPC-created in the same period. "Why" is the note you logged with it; "Where it went" comes from its link and any shares recorded in the Library.',
+      all, { lead: `<strong>${all.length} resource${all.length === 1 ? '' : 's'} created</strong>${sp ? `, ${sp} published on SharePoint` : ''}.`,
+        actions: [{ label: 'Open the Resource Library for this term', run: () => { window._libPendingPeriod = _scPeriod; navigateTo('library'); } }] });
+  } else if (kind === 'areasreached') {
+    const by = {};
+    acts.forEach(a => { if (!a.areaCode) return; const r = by[a.areaCode] = by[a.areaCode] || { n: 0, last: '', types: new Set() }; r.n++; if (a.date > r.last) r.last = a.date; r.types.add(typeof activityTypeLabel === 'function' ? activityTypeLabel(a.activityType) : a.activityType); });
+    const rows = Object.keys(by).sort((a, b) => by[b].n - by[a].n).map(code => ({ Area: code, Name: (_scAreas().find(a => a.areaCode === code) || {}).areaName || '', Contacts: String(by[code].n), 'Last contact': _scDate(by[code].last), 'Kinds of work': [...by[code].types].join(', ') }));
+    const missed = _scAreas().filter(a => !by[a.areaCode]).map(a => a.areaCode);
+    _scOpenEvidence('Areas reached: ' + p.name, 'Areas with at least one logged activity in ' + period + '. Cross-college work without an area is not counted here.', rows,
+      { lead: `<strong>${rows.length} of ${_scAreas().length} areas</strong> reached.${missed.length ? ` Not reached yet: ${_scEsc(missed.join(', '))}.` : ''}` });
+  } else if (kind === 'dsscored') {
+    const rows = _scAreas().filter(a => a.ragDimensions && a.ragDimensions.digitalSkillsAssessment && a.ragDimensions.digitalSkillsAssessment.score)
+      .map(a => ({ Area: a.areaCode, Name: a.areaName || '', Score: a.ragDimensions.digitalSkillsAssessment.score + ' of 5', Rationale: String(a.ragDimensions.digitalSkillsAssessment.rationale || '').slice(0, 220) }));
+    _scOpenEvidence('Digital Skills Assessment ratings', 'The RAG Matrix dimension "Digital Skills Assessment and Tracking" rates how well an area assesses and tracks learners\' digital skills (Century completion, specialist skills mapped, progress monitored, learners able to see their level). 1 means nothing is in place; 5 means every learner has a baseline and progress is tracked.', rows,
+      { lead: `<strong>${rows.length} of ${_scAreas().length} areas</strong> have a rating. The rest have not been rated yet.` });
+  } else if (kind === 'dsmapped') {
+    const rows = _scAreas().filter(a => (a.industrySkills || []).some(x => x.selected))
+      .map(a => ({ Area: a.areaCode, Name: a.areaName || '', 'Skills mapped': (a.industrySkills || []).filter(x => x.selected).map(x => x.name).join(', ') }));
+    _scOpenEvidence('Industry digital skills mapped', 'Areas that have chosen the industry-specific digital skills their learners need, on the area\'s Digital Skills tab (from the Digital Skills Framework).', rows,
+      { lead: `<strong>${rows.length} of ${_scAreas().length} areas</strong> have mapped their industry digital skills.` });
+  }
+}
+
+function _scConfidencePeople(key) {
+  if (typeof _daiStore !== 'function') return;
+  const staff = new Map(((window.DPC_DATA.staff && window.DPC_DATA.staff.staff) || []).map(x => [x.staffId, x]));
+  const who = r => _scInitials(r.name || (staff.get(r.staffId) || {}).name);
+  const latest = list => { const m = new Map(); list.forEach(r => { const k = r.staffId || r.email || r.key || r.formId; const c = m.get(k); if (!c || (r.when || '') > (c.when || '')) m.set(k, r); }); return [...m.values()]; };
+  const regs = (_daiStore().responses || []).filter(r => r.source === 'registration');
+  if (key === 'before' || key === 'catchup') {
+    const list = latest(regs.filter(r => key === 'catchup' ? r.session === 'catch-up' : r.session !== 'catch-up')).filter(r => daiScore(r.overallRaw) != null)
+      .sort((a, b) => daiScore(a.overallRaw) - daiScore(b.overallRaw));
+    _scOpenEvidence(key === 'before' ? 'Confidence before the day' : 'Confidence at the catch-up', key === 'before'
+      ? 'Each person\'s rating on the DA&amp;I Day registration form ("how confident are you"), on a 1 to 5 scale, imported on DA&amp;I progress. Their most recent response counts. Initials only.'
+      : 'Each person\'s rating on the online catch-up check-in, for people who missed the 23 October day. Initials only.',
+      list.map(r => ({ Person: who(r), Area: r.areaCode || r.areaRaw || '', Rating: daiScore(r.overallRaw) + ' of 5', Date: _scDate(r.when) })),
+      { lead: `<strong>${list.length} ${list.length === 1 ? 'person' : 'people'}</strong>, lowest first.`, actions: [{ label: 'Open DA&I progress', run: () => navigateTo('dai') }] });
+  } else if (key === 'after') {
+    let d = null; try { d = _daiCompute(); } catch (e) { d = null; }
+    const list = d ? d.all.filter(x => x.after != null).sort((a, b) => a.after - b.after) : [];
+    _scOpenEvidence("Confidence after the day (How's it going)", 'Each person\'s average across the accessibility elements on the "How\'s it going" reflection form, 1 to 5. Where the same person also registered, their before rating is shown so you can see their own change. Initials only.',
+      list.map(x => ({ Person: _scInitials(x.name), Area: x.areaCode || '', After: _scFmt(x.after) + ' of 5', Before: x.before != null ? x.before + ' of 5' : 'Not matched', Change: x.before != null ? (x.after - x.before > 0 ? '+' : '') + _scFmt(x.after - x.before) : '' })),
+      { lead: `<strong>${list.length} ${list.length === 1 ? 'person' : 'people'}</strong>, lowest first.`, actions: [{ label: 'Open DA&I progress', run: () => navigateTo('dai') }] });
+  }
 }

@@ -1,4 +1,5 @@
-// DPC Hub · js/library.js · v1.1 · 13/11/26 · DA&I support tags (format and elements) on DPC-created entries, suggested from the title
+// DPC Hub · js/library.js · v1.2 · 30/11/26 · filter by when an entry was added (this term, last term, this year), alongside type and category
+// v1.1 · 13/11/26 · DA&I support tags (format and elements) on DPC-created entries, suggested from the title
 // v1.0 · 31/07/26 · Session 32
 // v1.1 (Sept 2026) — shows where an entry is used: which Current Focus
 // records pin it, and how many logged activities attach it.
@@ -16,6 +17,7 @@
 let _libCurrentId    = null;
 let _libFilterType   = '';
 let _libFilterTag    = '';
+let _libFilterPeriod = '';
 let _libLSEntriesCache = null; // cached Learning Studio entries, fetched once
 
 function initLibrary() {
@@ -35,6 +37,12 @@ function initLibrary() {
         </select>
         <select id="lib-filter-tag" class="form-select" style="width:auto;min-height:40px;font-size:var(--text-sm);" aria-label="Filter by category">
           <option value="">All categories</option>
+        </select>
+        <select id="lib-filter-period" class="form-select" style="width:auto;min-height:40px;font-size:var(--text-sm);" aria-label="Filter by when it was added">
+          <option value="">Any time</option>
+          <option value="term">Added this term</option>
+          <option value="last">Added last term</option>
+          <option value="year">Added this year</option>
         </select>
         <div style="display:flex;gap:var(--space-xs);flex-wrap:wrap;">
           <button id="lib-new-linkedin" type="button" class="btn btn--primary btn--sm">+ LinkedIn Pathway</button>
@@ -150,6 +158,10 @@ function initLibrary() {
     document.getElementById('lib-loading')?.remove();
     _renderLibraryList();
   });
+  if (window._libPendingPeriod) {
+    _libFilterPeriod = window._libPendingPeriod; window._libPendingPeriod = null;
+    const sel = document.getElementById('lib-filter-period'); if (sel) sel.value = _libFilterPeriod;
+  }
   _renderLibraryList(); // render manual entries immediately, don't block on the fetch
   _wireLibraryEvents();
 }
@@ -204,6 +216,10 @@ function _renderLibraryList() {
   let entries = _libGetAllEntries();
   if (_libFilterType) entries = entries.filter(e => e.type === _libFilterType);
   if (_libFilterTag)  entries = entries.filter(e => (e.tags || []).includes(_libFilterTag));
+  if (_libFilterPeriod && typeof scPeriod === 'function') {
+    const pr = scPeriod(_libFilterPeriod);
+    entries = entries.filter(e => { const d = String(e.createdAt || e.addedAt || '').slice(0, 10); return d && d >= pr.from && d <= pr.to; });
+  }
 
   list.innerHTML = '';
   if (entries.length === 0) { if (empty) empty.style.display = 'block'; return; }
@@ -480,6 +496,7 @@ function _saveShare() {
 function _wireLibraryEvents() {
   document.getElementById('lib-filter-type')?.addEventListener('change', e => { _libFilterType = e.target.value; _renderLibraryList(); });
   document.getElementById('lib-filter-tag')?.addEventListener('change', e => { _libFilterTag = e.target.value; _renderLibraryList(); });
+  document.getElementById('lib-filter-period')?.addEventListener('change', e => { _libFilterPeriod = e.target.value; _renderLibraryList(); });
   document.getElementById('lib-new-linkedin')?.addEventListener('click', () => _openEntryModal(LIBRARY_TYPE.LINKEDIN_PATHWAY));
   document.getElementById('lib-new-dpc')?.addEventListener('click', () => _openEntryModal(LIBRARY_TYPE.DPC_CREATED));
   document.getElementById('lib-new-external')?.addEventListener('click', () => _openEntryModal(LIBRARY_TYPE.EXTERNAL_RESOURCE));
