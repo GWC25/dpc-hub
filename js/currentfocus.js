@@ -1310,6 +1310,7 @@ function _cfRenderMilestones(f) {
           <span style="font-size:12px;font-weight:bold;padding:2px 10px;border-radius:999px;border:1px solid;${_CF_STATE_STYLE[m.state] || ''}">${_cfEsc(_CF_STATE_LABEL[m.state] || m.state)}</span>
         </div>
         ${m.dueDate ? `<p style="font-size:var(--text-xs);color:var(--color-muted);">Due ${_cfEsc(_cfFmtDate(m.dueDate))}${m.completedDate ? '. Completed ' + _cfEsc(_cfFmtDate(m.completedDate)) : ''}</p>` : ''}
+        ${(m.frameworkTags || []).length && typeof ftLabel === 'function' ? `<p style="font-size:var(--text-xs);color:var(--color-slate);margin-top:var(--space-xs);"><span style="font-weight:bold;">Tags:</span> ${m.frameworkTags.map(c => _cfEsc(ftLabel(c))).join(', ')}</p>` : ''}
         ${chk(m.successCriteria, 'Success criteria')}
         ${chk(m.tasks, 'Tasks')}
         ${linked.length > 0 ? `<p style="font-size:var(--text-xs);color:var(--color-teal);margin-top:var(--space-sm);">${linked.length} linked activit${linked.length === 1 ? 'y' : 'ies'}</p>` : ''}
@@ -1412,6 +1413,9 @@ function _cfSaveMilestone(focusId) {
   if (existing) {
     rec.createdAt = existing.createdAt;
     rec.resources = existing.resources || [];
+    // 30/11/26: keep framework tags and import IDs through a hand edit.
+    if (existing.frameworkTags) rec.frameworkTags = existing.frameworkTags;
+    if (existing.importId) rec.importId = existing.importId;
   }
   // Completion date is set once, when the state first becomes complete.
   if (state === 'complete') rec.completedDate = (existing && existing.completedDate) || todayISO();

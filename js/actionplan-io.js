@@ -1,4 +1,5 @@
-// DPC Hub · js/actionplan-io.js · v1.0 · September 2026
+// DPC Hub · js/actionplan-io.js · v1.1 · 30/11/26 · "Tags:" line per milestone (framework tags). Exported with every milestone; on import it replaces the milestone's tags, "Tags: none" clears them, and a new milestone without the line gets the Hub's suggested tags.
+// v1.0 · September 2026
 // Action plan import and export for Current Focus milestones.
 //
 // One plain-text Markdown format serves as the blank template, the
@@ -88,6 +89,13 @@ function _apioHeaderComment() {
     '8. States: Not started, In progress, At risk, Complete, Dropped.',
     '9. To retire a milestone, prefer "State: Dropped", which keeps its',
     '   history. "Remove: yes" deletes it, and the Hub asks you to confirm.',
+    '10. "Tags:" lists framework tags, separated by commas. Leave it out to',
+    '   keep a milestone\'s tags; write "Tags: none" to clear them. A new',
+    '   milestone with no Tags line gets the Hub\'s suggested tags.',
+    '   Codes: ofsted:inclusion, ofsted:leadership, ofsted:skills,',
+    '   ofsted:ctt, ofsted:achievement, ofsted:participation,',
+    '   ofsted:safeguarding; eie:assess, eie:plan, eie:do, eie:review;',
+    '   pyramid:foundations, pyramid:inclusion, pyramid:innovation.',
     '',
     'FOR CLAUDE, OR ANY ASSISTANT EDITING THIS FILE',
     '- Keep this comment block, the Focus ID line and the Exported line',
@@ -105,6 +113,7 @@ function _apioHeaderComment() {
     '## Milestone: Baseline confidence survey',
     'Due: 2026-10-16',
     'State: Not started',
+    'Tags: eie:assess, ofsted:inclusion',
     '',
     '### Success criteria',
     '- [ ] All 10 SEND Leads complete the survey',
@@ -125,6 +134,7 @@ function _apioMilestoneBlock(m) {
   out.push(`ID: ${apioCode(m.milestoneId)}`);
   out.push(`Due: ${m.dueDate || 'none'}`);
   out.push(`State: ${APIO_STATE_LABEL[m.state] || 'Not started'}`);
+  out.push(`Tags: ${(m.frameworkTags || []).length ? m.frameworkTags.join(', ') : 'none'}`);
   out.push('');
   out.push('### Success criteria');
   (m.successCriteria || []).forEach(it => out.push(_apioItemLine(it)));
@@ -249,6 +259,14 @@ function apioParse(text) {
         const v = APIO_STATE_FROM_LABEL[kv[2].trim().toLowerCase()];
         if (!v) res.errors.push({ line: n, msg: `"${kv[2].trim()}" is not a state. Use Not started, In progress, At risk, Complete or Dropped.` });
         else ms.state = { value: v, line: n };
+        return;
+      }
+      if (key === 'tags' || key === 'tag') {
+        const raw = kv[2].trim();
+        if (/^none$/i.test(raw) || !raw) { ms.tags = { value: [], line: n }; return; }
+        const tl = typeof ftParseList === 'function' ? ftParseList(raw) : { ok: [], bad: [] };
+        if (tl.bad.length) res.errors.push({ line: n, msg: `"${tl.bad[0]}" is not a framework tag. Use codes such as ofsted:inclusion, eie:do or pyramid:inclusion.` });
+        else ms.tags = { value: tl.ok, line: n };
         return;
       }
       if (key === 'remove' || key === 'delete') {
@@ -376,11 +394,16 @@ function apioDiff(focus, parsed) {
         notes: pm.sections.notes || '',
       });
       if (rec.state === 'complete') rec.completedDate = todayISO();
+      if (pm.tags) rec.frameworkTags = pm.tags.value;
+      else if (typeof ftDefaultCodes === 'function') {
+        rec.frameworkTags = ftDefaultCodes([rec.title].concat(sc.list.map(x => x.text), tk.list.map(x => x.text), [rec.notes]).join('\n'), { inherit: focus.frameworkTags || [] });
+      }
       if (rec.dueDate) local.push(`Due ${_cfFmtDate(rec.dueDate)}`);
       local.push(`State: ${APIO_STATE_LABEL[rec.state]}`);
       if (sc.list.length) local.push(`${sc.list.length} success criteri${sc.list.length === 1 ? 'on' : 'a'}`);
       if (tk.list.length) local.push(`${tk.list.length} task${tk.list.length === 1 ? '' : 's'}`);
       if (rec.notes) local.push('Notes');
+      if ((rec.frameworkTags || []).length) local.push(`Tags${pm.tags ? '' : ' (suggested)'}: ${rec.frameworkTags.map(c => typeof ftLabel === 'function' ? ftLabel(c) : c).join(', ')}`);
       entries.push({ kind: 'new', line: pm.line, next: rec, title: rec.title, notes: local, conflict: false });
       return;
     }
@@ -406,6 +429,14 @@ function apioDiff(focus, parsed) {
       next[k] = r.list;
       r.notes.forEach(x => notes.push(`${APIO_SECTION_LABEL[k]}: ${x}`));
     });
+    if (pm.tags) {
+      const was = (m.frameworkTags || []).slice().sort().join(','), now = pm.tags.value.slice().sort().join(',');
+      if (was !== now) {
+        next.frameworkTags = pm.tags.value;
+        const lab = c => typeof ftLabel === 'function' ? ftLabel(c) : c;
+        notes.push(`Tags: ${(m.frameworkTags || []).length ? m.frameworkTags.map(lab).join(', ') : 'none'} → ${pm.tags.value.length ? pm.tags.value.map(lab).join(', ') : 'none'}`);
+      }
+    }
     if (pm.sections.notes !== undefined && pm.sections.notes !== String(m.notes || '').trim()) {
       next.notes = pm.sections.notes;
       notes.push(pm.sections.notes ? 'Notes updated' : 'Notes cleared');
