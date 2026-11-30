@@ -1,4 +1,5 @@
-// DPC Hub · js/quickcapture.js · v1.4 · September 2026
+// DPC Hub · js/quickcapture.js · v1.5 · 30/11/26 · framework tags: suggested live from type, summary, LRA themes, linked focuses and Pyramid level, each with its reason, all ticked; any other tag can be added; saved on the activity. LRA theme boxes enlarged to 20px.
+// v1.4 · September 2026
 // v1.4 — the named Quality Assurance & Improvement Manual 26/27
 // instruments are now loggable: PPR, CQRP, QRA, Peer and Self Review,
 // QIP review, SAR contribution and Securing Improvement. Without these
@@ -138,7 +139,7 @@ function initQuickCapture() {
                 <div style="display:flex;gap:var(--space-xs);flex-wrap:wrap;">
                   ${cat.themes.map(theme => `
                     <label style="display:flex;align-items:center;gap:4px;cursor:pointer;padding:3px var(--space-sm);border:1px solid var(--color-border);border-radius:999px;font-size:var(--text-xs);background:var(--color-white);" title="${_escHtml(theme.desc)}">
-                      <input type="checkbox" name="qc-lra" value="${theme.id}" id="qc-lra-${theme.id}" style="width:12px;height:12px;accent-color:var(--color-navy);">
+                      <input type="checkbox" name="qc-lra" value="${theme.id}" id="qc-lra-${theme.id}" style="width:20px;height:20px;flex-shrink:0;accent-color:var(--color-navy);">
                       ${_escHtml(theme.id)} — ${_escHtml(theme.label)}
                     </label>`).join('')}
                 </div>
@@ -161,6 +162,17 @@ function initQuickCapture() {
           <label class="form-label" for="qc-summary">Summary</label>
           <textarea class="form-textarea" id="qc-summary" name="qc-summary" rows="3" placeholder="Brief note about this activity…"></textarea>
         </div>
+
+        <!-- Framework tags (v1.5) -->
+        <fieldset class="form-group" id="qc-ft" style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-md);">
+          <legend style="font-size:var(--text-sm);font-weight:var(--font-bold);color:var(--color-navy);padding:0 var(--space-xs);">Framework tags</legend>
+          <p style="font-size:var(--text-xs);color:var(--color-muted);margin-bottom:var(--space-sm);">Suggested from what you have entered, each with its reason. Untick any that do not fit, or add another.</p>
+          <div id="qc-ft-list" aria-live="polite"></div>
+          <details id="qc-ft-more" style="margin-top:var(--space-sm);">
+            <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--font-bold);color:var(--color-teal);min-height:24px;">Add another tag</summary>
+            <div id="qc-ft-other" style="margin-top:var(--space-sm);"></div>
+          </details>
+        </fieldset>
 
         <!-- QIP reference -->
         <div class="form-group">
@@ -276,6 +288,7 @@ function openQuickCapture() {
   });
 
   // Collapse LRA panel
+  _qcTagOverride = {};
   document.getElementById('qc-lra-panel').style.display = 'none';
   document.getElementById('qc-lra-toggle').setAttribute('aria-expanded','false');
   document.getElementById('qc-lra-arrow').textContent = '▶';
@@ -303,6 +316,7 @@ function openQuickCapture() {
   _qcShowTypeWindow();
 
   modal.style.display = 'flex';
+  _qcRenderTags();
   document.getElementById('qc-type').focus();
 }
 
@@ -376,6 +390,15 @@ function _wireQCEvents() {
   ['qc-res-title','qc-res-url'].forEach(id => {
     document.getElementById(id)?.addEventListener('input', _qcUpdateLinkSummary);
   });
+
+  // Framework tags follow everything that feeds them (v1.5)
+  document.getElementById('qc-modal')?.addEventListener('change', e => {
+    const t = e.target;
+    if (t && t.name === 'qc-ft') { _qcTagOverride[t.value] = t.checked; _qcRenderTags(); return; }
+    if (t && (t.id === 'qc-type' || t.id === 'qc-pyramid' || t.name === 'qc-lra' || t.name === 'qc-link-focus' || (t.id || '').indexOf('qc-hyper-') === 0)) _qcRenderTags();
+  });
+  let _qcTagTimer = null;
+  document.getElementById('qc-summary')?.addEventListener('input', () => { clearTimeout(_qcTagTimer); _qcTagTimer = setTimeout(_qcRenderTags, 400); });
 
   // ESC
   document.addEventListener('keydown', function qcEsc(e) {
@@ -459,6 +482,7 @@ function _saveQC() {
     afiIdsGenerated: [],
     sharedId:     null,
     links,
+    frameworkTags: _qcTickedTags(),
     qipRef:       document.getElementById('qc-qip').value.trim() || null,
     createdAt:    nowISO(),
   };
@@ -581,6 +605,61 @@ function _qcPopulateLinkPickers() {
   _qcPopulateHCSelect(areaCode);
   _qcPopulateResourceSelect();
   _qcUpdateLinkSummary();
+}
+
+// ── Framework tags (v1.5, 30/11/26) ─────────────────────────────
+// Suggestions come from framework-tags.js rules. Everything with a reason
+// is ticked. A box Graeme changes by hand keeps his choice while he goes
+// on typing; the choices reset each time Quick Capture opens.
+let _qcTagOverride = {};
+
+function _qcTagSuggestions() {
+  if (typeof ftSuggest !== 'function') return [];
+  const val = id => (document.getElementById(id) || {}).value || '';
+  const themes = Array.from(document.querySelectorAll('input[name="qc-lra"]:checked')).map(cb => cb.value)
+    .concat((typeof HYPER_FOCUS !== 'undefined' ? HYPER_FOCUS : []).filter(f => document.getElementById('qc-hyper-' + f.id)?.checked).map(f => f.id));
+  const focusIds = Array.from(document.querySelectorAll('input[name="qc-link-focus"]:checked')).map(cb => cb.value);
+  const focuses = ((window.DPC_DATA.currentFocus && window.DPC_DATA.currentFocus.focuses) || []).filter(f => focusIds.includes(f.focusId));
+  const inherit = Array.from(new Set(focuses.flatMap(f => f.frameworkTags || [])));
+  const sug = ftSuggest(val('qc-summary'), { type: val('qc-type'), lraThemeIds: themes, inherit });
+  const pyr = val('qc-pyramid');
+  if (pyr && ftIsCode('pyramid:' + pyr)) {
+    const code = 'pyramid:' + pyr, hit = sug.find(t => t.code === code);
+    const why = 'Pyramid level chosen above.';
+    if (hit) hit.why.push(why); else sug.push({ code, label: ftLabel(code), weight: 1, auto: true, why: [why] });
+  }
+  return sug;
+}
+
+function _qcTickedTags() {
+  const sug = _qcTagSuggestions().map(t => t.code);
+  const all = new Set(sug.concat(Object.keys(_qcTagOverride)));
+  return Array.from(all).filter(c => c in _qcTagOverride ? _qcTagOverride[c] : sug.includes(c));
+}
+
+function _qcRenderTags() {
+  const list = document.getElementById('qc-ft-list'), other = document.getElementById('qc-ft-other');
+  if (!list || typeof ftSuggest !== 'function') return;
+  const sug = _qcTagSuggestions();
+  const ticked = _qcTickedTags();
+  const box = (code, why, i) => `
+    <label for="qc-ft-${i}" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin:6px 0;min-height:24px;">
+      <input type="checkbox" name="qc-ft" id="qc-ft-${i}" value="${_escHtml(code)}"${ticked.includes(code) ? ' checked' : ''} style="flex:0 0 auto;width:20px;height:20px;margin-top:2px;accent-color:var(--color-teal);">
+      <span style="font-size:var(--text-sm);color:var(--color-slate);"><strong style="color:var(--color-navy);">${_escHtml(ftLabel(code))}</strong>
+        ${why ? `<span style="display:block;font-size:var(--text-xs);">${_escHtml(why)}</span>` : ''}
+        <span style="display:block;font-size:var(--text-xs);color:var(--color-muted);">${_escHtml(ftPlain(code))}</span></span>
+    </label>`;
+  const shown = sug.map(t => t.code).concat(Object.keys(_qcTagOverride).filter(c => _qcTagOverride[c] && !sug.some(t => t.code === c)));
+  list.innerHTML = shown.length
+    ? shown.map((c, i) => box(c, (sug.find(t => t.code === c) || { why: ['Added by you.'] }).why.join(' '), i)).join('')
+    : '<p style="font-size:var(--text-xs);color:var(--color-muted);">Nothing suggested yet. Choose a type, write a summary or pick LRA themes.</p>';
+  const rest = ftAllCodes().filter(c => !shown.includes(c));
+  other.innerHTML = ['ofsted', 'eie', 'pyramid'].map(fw => {
+    const codes = rest.filter(c => c.indexOf(fw + ':') === 0);
+    if (!codes.length) return '';
+    return `<p style="font-size:var(--text-xs);font-weight:var(--font-bold);color:var(--color-slate);margin-top:var(--space-sm);">${_escHtml(FT_FRAMEWORKS[fw].long)}</p>`
+      + codes.map(c => box(c, '', 'o' + ftAllCodes().indexOf(c))).join('');
+  }).join('');
 }
 
 function _qcPopulateFocusList() {
