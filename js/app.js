@@ -186,7 +186,7 @@ const UI = {
 
 // ── Tab routing ───────────────────────────────────────────────
 const MODULES = {
-  home:           { label: 'Home',           icon: '⌂',  init: () => initHomepage() },
+  home:           { label: 'Home',           icon: '⌂',  init: () => (typeof initShowcase === 'function' ? initShowcase() : initHomepage()) },
   calendar:       { label: 'Calendar',       icon: '📅', init: () => initCalendar() },
   areas:          { label: 'Areas',          icon: '🗂',  init: () => initAreas() },
   tasks:          { label: 'Tasks',          icon: '✓',  init: () => initTasks() },
@@ -202,7 +202,7 @@ const MODULES = {
   reflections:    { label: 'Reflections',    icon: '💭', init: () => initReflections() },
   templates:      { label: 'Templates',      icon: '📋', init: () => initTemplates() },
   healthchecks:   { label: 'Health Checks',  icon: '📊', init: () => initHealthChecks() },
-  dashboards:     { label: 'Dashboards',     icon: '📈', init: () => initDashboards() },
+  dashboards:     { label: 'College view',   icon: '📈', init: () => initDashboards() },
   digitalleads:   { label: 'Digital Leads',  icon: '⭐', init: () => initDigitalLeads() },
   currentfocus:   { label: 'Current Focus',  icon: '🎯', init: () => initCurrentFocus() },
   cpd:            { label: 'CPD',            icon: '📚', init: () => initCPD() },
@@ -214,6 +214,41 @@ const MODULES = {
 
 let _currentModule = null;
 
+// ── Sections (30/11/26) ───────────────────────────────────────
+// Pages that live inside another page get a row of section tabs at the
+// top, and the sidebar highlights the section. Each page still opens on
+// its own, so deep links (openStaffProfile, openAreaProfile) keep working.
+const SECTIONS = {
+  areas:        { label: 'Areas', pages: [['areas', 'Areas'], ['dashboards', 'College view'], ['staff', 'Find staff'], ['afis', 'Loops'], ['reflections', 'Reflections']] },
+  dai:          { label: 'DA&I progress', pages: [['dai', 'Confidence and progress'], ['inclusion', () => (typeof inclSourceLabel === 'function' ? inclSourceLabel() : 'Accessibility findings')]] },
+  meetingnotes: { label: 'Meeting notes', pages: [['meetingnotes', 'Write and import'], ['notes', 'Saved notes']] },
+};
+function sectionOf(moduleKey) {
+  return Object.keys(SECTIONS).find(k => SECTIONS[k].pages.some(p => p[0] === moduleKey)) || null;
+}
+function _renderSectionTabs(moduleKey) {
+  const sec = sectionOf(moduleKey);
+  if (!sec) return;
+  const main = DOM.mainContent();
+  if (!main) return;
+  const nav = document.createElement('nav');
+  nav.className = 'hub-section-tabs';
+  nav.setAttribute('aria-label', SECTIONS[sec].label + ' pages');
+  nav.innerHTML = `<ul role="list">${SECTIONS[sec].pages.map(([key, label]) => {
+    const text = typeof label === 'function' ? label() : label;
+    const cur = key === moduleKey;
+    return `<li><a href="#" class="hub-section-tabs__link${cur ? ' hub-section-tabs__link--current' : ''}" data-section-go="${key}"${cur ? ' aria-current="page"' : ''}>${String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</a></li>`;
+  }).join('')}</ul>`;
+  main.prepend(nav);
+  nav.addEventListener('click', e => {
+    const a = e.target.closest('[data-section-go]');
+    if (!a) return;
+    e.preventDefault();
+    navigateTo(a.dataset.sectionGo);
+    document.querySelector(`.hub-section-tabs [data-section-go="${a.dataset.sectionGo}"]`)?.focus();
+  });
+}
+
 function navigateTo(moduleKey) {
   if (!(moduleKey in MODULES)) {
     console.warn(`DPC Hub: unknown module "${moduleKey}"`);
@@ -221,8 +256,11 @@ function navigateTo(moduleKey) {
   }
 
   // Update sidebar active state
+  const _sec = sectionOf(moduleKey) || moduleKey;
   DOM.navLinks().forEach(link => {
-    link.classList.toggle('hub-sidebar__link--active', link.dataset.module === moduleKey);
+    const on = link.dataset.module === _sec;
+    link.classList.toggle('hub-sidebar__link--active', on);
+    if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   });
 
   // Update main content
@@ -231,6 +269,7 @@ function navigateTo(moduleKey) {
 
   _currentModule = moduleKey;
   MODULES[moduleKey].init();
+  _renderSectionTabs(moduleKey);
   UI.restoreStickyBanners();
   scrollHubToTop();
 }

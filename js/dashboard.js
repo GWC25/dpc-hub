@@ -1,3 +1,4 @@
+// v1.6 · 30/11/26 · renamed College view and moved under Areas
 // v1.5 · 30/11/26 · RAG tab: "Evidence by framework" counts all logged activity by tag, using learning walk themes
 // v1.4 · 30/11/26 · RAG tab: "College by framework" table (Ofsted evaluation areas, Equity in Education, Pyramid) from the area scores
 // Job A5 (09/09/26): AFI counts here exclude strengths — see isGapAFI().
@@ -12,7 +13,7 @@ function initDashboards() {
   const main = document.getElementById('main-content');
   main.innerHTML = `
     <div id="banner-container" aria-live="polite"></div>
-    <h1 style="font-size:var(--text-2xl);font-weight:var(--font-bold);color:var(--color-navy);margin-bottom:var(--space-lg);">Dashboards</h1>
+    <h1 style="font-size:var(--text-2xl);font-weight:var(--font-bold);color:var(--color-navy);margin-bottom:var(--space-lg);">College view</h1>
 
     <!-- Dashboard tabs -->
     <div role="tablist" style="display:flex;border-bottom:2px solid var(--color-border);margin-bottom:var(--space-xl);">

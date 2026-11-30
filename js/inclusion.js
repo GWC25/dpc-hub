@@ -1,4 +1,5 @@
-// DPC Hub · js/inclusion.js · v2.0 · 09/09/26 · issue-level clustering across all five stores (see incl-issues.js)
+// DPC Hub · js/inclusion.js · v2.1 · 30/11/26 · sits under DA&I progress; says plainly which records and dates it is built from (inclSourceLabel)
+// v2.0 · 09/09/26 · issue-level clustering across all five stores (see incl-issues.js)
 // Accessibility & Inclusive Learning Environments — college-wide view.
 //
 // Answers one question for a senior audience: across the Group, where is
@@ -47,6 +48,7 @@ function initInclusion() {
       <h1 style="font-size:var(--text-2xl);font-weight:var(--font-bold);color:var(--color-navy);">
         Accessibility &amp; Inclusive Learning Environments
       </h1>
+      ${_inclSourceBox(d)}
       <p style="font-size:var(--text-sm);color:var(--color-muted);max-width:70ch;margin-top:var(--space-xs);">
         College-wide picture, built from ${d.totalGaps} improvement record${d.totalGaps === 1 ? '' : 's'}
         across ${d.areasWithData} curriculum area${d.areasWithData === 1 ? '' : 's'}.
@@ -157,6 +159,30 @@ function _inclCompute() {
     areasWithData, activeAreas,
     allGapCount: gaps.length,
   };
+}
+
+// ── Where the data comes from (30/11/26) ──────────────────────
+// The picture is built from loops (AFIs) in the inclusion themes. Say
+// which dates and which instruments they come from, so nobody reads an
+// audit from June to October as this term's position.
+function _inclRange(records) {
+  const dates = (records || []).map(a => String(a.date || a.createdAt || '').slice(0, 10)).filter(Boolean).sort();
+  return dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null;
+}
+function _inclMonth(iso) { try { return new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); } catch (e) { return iso; } }
+function inclSourceLabel(d) {
+  d = d || _inclCompute();
+  const r = _inclRange(d.inScope.concat(d.strengths));
+  if (!r) return 'Accessibility findings';
+  if (r.from >= '2026-06-01' && r.to <= '2026-10-31') return "Audit #1: June to October '26";
+  return `Findings: ${_inclMonth(r.from)} to ${_inclMonth(r.to)}`;
+}
+function _inclSourceBox(d) {
+  const r = _inclRange(d.inScope.concat(d.strengths));
+  const src = Object.keys(d.bySource).map(s => `${s === 'unknown' ? 'source not recorded' : s.replace(/-/g, ' ')} (${d.bySource[s]})`).join(', ') || 'no records';
+  return `<div role="note" style="background:var(--color-blue-lt);border:1px solid var(--color-blue);color:var(--color-navy);border-radius:var(--radius-md);padding:var(--space-md);margin-top:var(--space-sm);font-size:var(--text-sm);max-width:80ch;">
+    <strong>${_inclEsc(inclSourceLabel(d))}.</strong> ${r ? `Built only from loops dated ${_inclEsc(_inclFmtDate(r.from))} to ${_inclEsc(_inclFmtDate(r.to))}` : 'No loops in the inclusion themes yet'}, from ${_inclEsc(src)}. It does not include DA&amp;I Day confidence data, which is on the DA&amp;I progress tab.
+  </div>`;
 }
 
 // ── Fragments ─────────────────────────────────────────────────

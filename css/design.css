@@ -359,6 +359,19 @@ ul, ol { list-style: none; }
   font-weight: var(--font-bold);
 }
 
+/* Section tabs (30/11/26): pages that sit inside Areas, DA&I progress
+   and Meeting notes show their siblings as a row of links at the top. */
+.hub-section-tabs { margin: 0 0 var(--space-lg); border-bottom: 2px solid var(--color-border); }
+.hub-section-tabs ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.hub-section-tabs__link {
+  display: inline-flex; align-items: center; min-height: var(--touch-target);
+  padding: 0 var(--space-md); font-size: var(--text-sm); font-weight: var(--font-bold);
+  color: var(--color-slate); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -2px;
+}
+.hub-section-tabs__link:hover { color: var(--color-teal); border-bottom-color: var(--color-teal); text-decoration: none; }
+.hub-section-tabs__link:focus-visible { outline: 3px solid var(--color-teal); outline-offset: 2px; }
+.hub-section-tabs__link--current { color: var(--color-teal); border-bottom-color: var(--color-teal); }
+
 .hub-sidebar__icon {
   width: 18px;
   flex-shrink: 0;

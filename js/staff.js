@@ -1,4 +1,5 @@
-// DPC Hub · js/staff.js · v1.5 · 09/11/26 · DA&I targets: progress and evidence wired on the profile
+// DPC Hub · js/staff.js · v1.6 · 30/11/26 · now Find staff under Areas: search first, no full list
+// v1.5 · 09/11/26 · DA&I targets: progress and evidence wired on the profile
 // v1.4 · 09/11/26 · opening a profile starts at the top of the page
 // v1.3 · 09/11/26 · campus field (campus support view)
 // v1.2 · 09/11/26 · email field (links Forms responses), DA&I card on the profile
@@ -17,7 +18,7 @@ function initStaff() {
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-lg);flex-wrap:wrap;gap:var(--space-md);">
       <h1 style="font-size:var(--text-2xl);font-weight:var(--font-bold);color:var(--color-navy);">Staff</h1>
       <div style="display:flex;gap:var(--space-sm);align-items:center;">
-        <input id="staff-search" class="form-input" type="search" placeholder="Search by name or area…" style="width:220px;min-height:40px;font-size:var(--text-sm);" aria-label="Search staff">
+        <input id="staff-search" class="form-input" type="search" placeholder="Search by name, area or role" style="width:260px;min-height:40px;font-size:var(--text-sm);" aria-label="Search staff">
         <button id="staff-sync-btn" type="button" class="btn btn--ghost btn--sm">Sync Digital Leads & HoAs</button>
         <button id="staff-new-btn" type="button" class="btn btn--primary btn--sm">+ New profile</button>
       </div>
@@ -139,6 +140,13 @@ function _renderStaffList() {
   if (!list) return;
 
   const search = (document.getElementById('staff-search')?.value || '').toLowerCase().trim();
+  // 30/11/26: search first. The full list is not shown until you search,
+  // so Find staff opens on a search box rather than every profile.
+  if (!search) {
+    list.innerHTML = '';
+    if (empty) { empty.style.display = 'block'; empty.textContent = 'Type a name, area code or role to find someone. Profiles are created when you log coaching or a learning walk, or with New profile.'; }
+    return;
+  }
   let staff = _getAllStaff();
   if (search) staff = staff.filter(s =>
     (s.name||'').toLowerCase().includes(search) ||
@@ -149,7 +157,7 @@ function _renderStaffList() {
 
   list.innerHTML = '';
   if (staff.length === 0) {
-    if (empty) empty.style.display = 'block';
+    if (empty) { empty.style.display = 'block'; empty.textContent = 'No one matches that search.'; }
     return;
   }
   if (empty) empty.style.display = 'none';
