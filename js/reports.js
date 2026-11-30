@@ -1,4 +1,5 @@
-// DPC Hub · js/reports.js · v1.9 · 30/11/26 · Preview now sits straight under the report list, above the options
+// DPC Hub · js/reports.js · v2.0 · 30/11/26 · Preview, options and Generate open directly under the chosen report type
+// v1.9 · 30/11/26 · Preview now sits straight under the report list, above the options
 // v1.8 · 30/11/26 · framework views: College Action Plan Overview ends with "By framework" (RAG scores and open actions by Ofsted area, Equity in Education step, Pyramid layer); Area Full Data Export adds a Frameworks sheet
 // v1.7 · 09/11/26 · Area Full Data Export: Round column, DA&I Confidence and Risk Items sheets, Copilot assessment-framework prompt
 // v1.6 · 20/10/26 · adds DA&I AP College Pack (ap-college-pack.js)
@@ -112,6 +113,7 @@ function initReports() {
         </div>
       </div>
 
+      <div id="rep-workarea" style="margin:var(--space-sm) 0 var(--space-md);">
       <div id="rep-preview-panel" class="card" style="display:none;margin-bottom:var(--space-lg);">
         <h3 style="font-size:var(--text-lg);font-weight:var(--font-bold);color:var(--color-navy);padding-bottom:var(--space-sm);margin-bottom:var(--space-md);border-bottom:1px solid var(--color-border);">Preview</h3>
         <div id="rep-preview-body"></div>
@@ -125,6 +127,7 @@ function initReports() {
         <button class="btn btn--primary" id="rep-btn-generate" type="button">⬇ Generate Word document</button>
         <div id="rep-status" role="status" aria-live="polite" style="margin-top:8px;display:none;"></div>
       </div>
+      </div>
 
     </div>`;
 
@@ -135,6 +138,10 @@ function initReports() {
       });
       btn.classList.add('active'); btn.setAttribute('aria-pressed','true');
       _repCurrentType = btn.dataset.type;
+      // 30/11/26: preview, options and Generate open straight under the
+      // chosen report, and the rest of the list moves down below them.
+      const work = document.getElementById('rep-workarea');
+      if (work) btn.after(work);
       _repRenderOptions();
     });
   });
