@@ -1,4 +1,5 @@
-// DPC Hub · js/currentfocus.js · v2.4 · 09/11/26 · milestone placeholders reworded to clear a false Data check match
+// DPC Hub · js/currentfocus.js · v2.5 · 30/11/26 · framework coverage on the board (Ofsted toolkit, Equity in Education, Digital Learning Pyramid)
+// v2.4 · 09/11/26 · milestone placeholders reworded to clear a false Data check match
 // v2.3 · September 2026
 // v2.3 — action plan import and export (js/actionplan-io.js): Export plan,
 // Import plan with a check-before-apply preview, and a blank template.
@@ -394,6 +395,8 @@ function _cfRenderBoard(f) {
       ${stat(Object.keys(counts).length, null, 'Instruments used', '')}
     </div>
 
+    ${_cfRenderFrameworks(f, acts)}
+
     <div style="display:flex;align-items:center;justify-content:space-between;gap:var(--space-md);flex-wrap:wrap;margin-bottom:var(--space-sm);">
       <h3 style="font-size:var(--text-base);font-weight:bold;color:var(--color-navy);">Evidence</h3>
       <button id="cf-pin-btn" type="button" class="btn btn--ghost btn--sm" aria-expanded="false" aria-controls="cf-pin-form">Pin instruments</button>
@@ -417,6 +420,49 @@ function _cfRenderBoard(f) {
       : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));gap:var(--space-md);">
           ${visible.map(i => panel(i, counts[i.type] || 0, pinned.includes(i.type))).join('')}
         </div>`}`;
+}
+
+// ── Framework coverage (30/11/26) ─────────────────────────────
+// How the evidence linked to this focus spreads across the three
+// frameworks. Records tagged on import count as they are; older records
+// count by the Hub's rules and are marked "by rule" so the difference
+// is visible while the language is being learned.
+function _cfRenderFrameworks(f, acts) {
+  if (typeof ftCoverage !== 'function' || typeof FT_FRAMEWORKS === 'undefined') return '';
+  const textOf = a => a.summary || '';
+  const typeOf = a => a.activityType;
+  const cov = ftCoverage(acts, textOf, typeOf, f.frameworkTags || []);
+  const byRule = acts.filter(a => !(a.frameworkTags && a.frameworkTags.length)).length;
+  const own = f.frameworkTags || [];
+  const fwBlock = fw => {
+    const F = FT_FRAMEWORKS[fw];
+    return `
+      <div style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-md);">
+        <p style="font-size:var(--text-xs);font-weight:bold;color:var(--color-slate);margin-bottom:var(--space-xs);">${_cfEsc(F.long)}</p>
+        <ul style="list-style:none;padding:0;margin:0;">
+          ${Object.keys(F.tags).map(t => {
+            const code = fw + ':' + t, n = cov[code] || 0;
+            return `<li style="display:flex;justify-content:space-between;gap:var(--space-sm);font-size:var(--text-sm);padding:2px 0;color:${n ? 'var(--color-navy)' : 'var(--color-muted)'};">
+              <span>${_cfEsc(F.tags[t].label)}${own.includes(code) ? ' <span style="font-size:11px;font-weight:bold;color:var(--color-teal);">(focus tag)</span>' : ''}</span>
+              <span style="font-weight:bold;">${n}</span></li>`;
+          }).join('')}
+        </ul>
+      </div>`;
+  };
+  return `
+    <h3 style="font-size:var(--text-base);font-weight:bold;color:var(--color-navy);margin-bottom:var(--space-xs);">Framework coverage</h3>
+    <p style="font-size:var(--text-xs);color:var(--color-muted);margin-bottom:var(--space-sm);">Linked records by framework tag.${byRule ? ` ${byRule} of ${acts.length} counted by the Hub's rules because they were logged before tags.` : ''} A record can carry several tags.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--space-md);margin-bottom:var(--space-sm);">
+      ${['ofsted', 'eie', 'pyramid'].map(fwBlock).join('')}
+    </div>
+    <details style="margin-bottom:var(--space-lg);">
+      <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:bold;color:var(--color-navy);min-height:24px;">What the tags mean</summary>
+      ${['ofsted', 'eie', 'pyramid'].map(fw => `
+        <p style="font-size:var(--text-sm);font-weight:bold;color:var(--color-slate);margin-top:var(--space-sm);">${_cfEsc(FT_FRAMEWORKS[fw].long)}</p>
+        <dl style="font-size:var(--text-sm);margin:0;">
+          ${Object.keys(FT_FRAMEWORKS[fw].tags).map(t => `<dt style="font-weight:bold;color:var(--color-navy);margin-top:4px;">${_cfEsc(FT_FRAMEWORKS[fw].tags[t].label)}</dt><dd style="margin:0 0 0 var(--space-md);color:var(--color-slate);">${_cfEsc(FT_FRAMEWORKS[fw].tags[t].plain)}</dd>`).join('')}
+        </dl>`).join('')}
+    </details>`;
 }
 
 function _cfRenderOverview(f) {
@@ -484,6 +530,8 @@ function _saveCFModal() {
     linkedAreaCodes:existing?.linkedAreaCodes||[],
     resources:existing?.resources||[],
     milestones:existing?.milestones||[],
+    frameworkTags:existing?.frameworkTags||[],
+    importId:existing?.importId,
     pinnedInstruments:existing?.pinnedInstruments||[],
     status:document.getElementById('cf-status').value||'active',
     reviewDate:existing?.reviewDate||null,

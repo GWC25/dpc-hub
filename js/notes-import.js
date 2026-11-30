@@ -1,6 +1,11 @@
 /* ================================================================
    notes-import.js — DPC Hub
    Notes import format v1 (October 2026).
+   v1.4 · 30/11/26 · new blocks: "## Focus:" creates or updates a Current
+   Focus (What, Why, How, Who, Impact, Resources), "## Milestone:" adds
+   to a focus action plan, and "Tags:" sets framework tags on any block.
+   Blocks can name a focus created in the same notes, by its title.
+   Without Tags, framework-tags.js suggests them (browser only).
 
    One text format carries meeting notes into the Hub, whichever way
    they were captured:
@@ -38,11 +43,23 @@
     // Changes to a task already in the Hub, by its Hub ID (Task:).
     update:   { prefix: 'U', required: ['Key', 'Task'] },
     // November 2026: an entry for Graeme's own CPD log (CPD > My CPD).
-    cpd:      { prefix: 'C', required: ['Key'] }
+    cpd:      { prefix: 'C', required: ['Key'] },
+    // November 2026: a Current Focus, created or updated by title.
+    focus:    { prefix: 'F', required: ['Key', 'What'] },
+    // November 2026: a milestone in a focus action plan.
+    milestone:{ prefix: 'P', required: ['Key', 'Focus'] }
   };
   var NI_FIELDS = ['Key','Date','Due','Time','Type','With','Owner','Area','Focus','Loop',
-    'Meeting','Project','Status','Kind','Repeats','Movement','Attended','Task','Do','Check','Link','Notes','Detail','Text','Summary','Steps'];
-  var NI_LONG = ['Notes','Text','Summary','Detail','Steps'];
+    'Meeting','Project','Status','Kind','Repeats','Movement','Attended','Task','Do','Check','Link','Notes','Detail','Text','Summary','Steps',
+    'Tags','What','Why','How','Who','Impact','Resources','Criteria'];
+  var NI_LONG = ['Notes','Text','Summary','Detail','Steps','What','Why','How','Who','Impact','Resources','Criteria'];
+  // Fields that only mean something in one kind of block. Elsewhere a
+  // line such as "Why: ..." stays part of the text it is in.
+  var NI_ONLY = { What: 'focus', Why: 'focus', How: 'focus', Who: 'focus', Impact: 'focus', Resources: 'focus', Criteria: 'milestone' };
+  var NI_FOCUS_TYPES = ['theme','area','person','action'];
+  var NI_FOCUS_STATUS = ['active','paused','complete'];
+  var NI_MS_STATES = { 'not started': 'not-started', 'not-started': 'not-started', 'in progress': 'in-progress', 'in-progress': 'in-progress',
+    'at risk': 'at-risk', 'at-risk': 'at-risk', 'complete': 'complete', 'dropped': 'dropped' };
   var NI_MEETING_TYPES = (typeof MEETING_TYPE !== 'undefined')
     ? Object.keys(MEETING_TYPE).map(function (k) { return MEETING_TYPE[k]; })
     : ['quality-team','digital-lead','hoa','digital-projects-team','ap-joe','ap-neil','vp-ben','external-partner','other-staff'];
@@ -67,7 +84,11 @@
     // November 2026: titles of published CPD reading.
     'Generative Activity','Learning Strategies','Cognitive Load','Load Theory','American Educator','Principles Of Instruction',
     'Education Endowment','Endowment Foundation','Worked Examples','Retrieval Practice',
-    'Cambridge University','University Press','Power Apps','Power App','Learning Studio','Resource Finder','Department Of','Digital Inclusion','Digital Foundations','Digital Innovation'];
+    'Cambridge University','University Press','Power Apps','Power App','Learning Studio','Resource Finder','Department Of','Digital Inclusion','Digital Foundations','Digital Innovation',
+    // 30/11/26: framework and publication names used in focuses.
+    'Case Studies','Case Study','Careers Impact','Impact Report','Future Skills','Skills Framework','Skills England','Jisc Discovery','Discovery Tool',
+    'Skills Assessment','Digital Skills','National Curriculum','Ofsted Achievement','Achievement Area','Social Action','Brighter Futures','Creating Brighter',
+    'Further Education','Inspection Toolkit','Learning Pyramid','Digital Learning'];
 
   function _isNone(v) { return v == null || /^\s*(none|n\/a|-)?\s*$/i.test(String(v)); }
 
@@ -156,6 +177,7 @@
       }
       var fm = t.match(/^([A-Za-z]+)\s*:\s*(.*)$/);
       var fieldName = fm && NI_FIELDS.filter(function (f) { return f.toLowerCase() === fm[1].toLowerCase(); })[0];
+      if (fieldName && NI_ONLY[fieldName] && NI_ONLY[fieldName] !== cur.kind) fieldName = null;
       // Inside a long text field, "Date: moved" is text unless that
       // field has not been set yet in this block.
       if (fieldName && !(longKey && cur.f[fieldName] !== undefined)) {
@@ -178,6 +200,9 @@
     out.header.ref = (out.header.ref || '').replace(/[^A-Za-z0-9_-]/g, '') ||
       ((captured || 'undated') + '-' + _hash(firstTitle + '|' + (out.header.source || '')));
 
+    // Focuses written in these notes, so other blocks can name them.
+    out.newFocuses = {};
+    out.items.forEach(function (it) { if (it.kind === 'focus' && it.f.Key) out.newFocuses['+' + it.f.Key.toUpperCase()] = { title: it.title, key: it.f.Key.toUpperCase() }; });
     _validate(out, ctx);
     _linkChecks(out);
     return out;
@@ -190,7 +215,7 @@
     out.checks.forEach(function (q) {
       var terms = [], m, re = /[“"']([^”"']{2,40})[”"']/g;
       while ((m = re.exec(q))) terms.push(m[1].replace(/[.\s]+$/, '').toLowerCase());
-      var keys = (q.match(/\b[AMNEDUamnedu]\d{1,2}\b/g) || []).map(function (k) { return k.toUpperCase(); });
+      var keys = (q.match(/\b[AMNEDUCFPamneducfp]\d{1,2}\b/g) || []).map(function (k) { return k.toUpperCase(); });
       var hits = out.items.filter(function (it) {
         if (keys.indexOf((it.f.Key || '').toUpperCase()) >= 0) return true;
         var hay = (it.title + ' ' + Object.keys(it.f).map(function (k) { return it.f[k]; }).join(' '))
@@ -236,12 +261,28 @@
       ['Date', 'Due', 'Do'].forEach(function (d) { if (f[d] != null && _parseDate(f[d]) === undefined) e(d + ' "' + f[d] + '" is not a real date.'); });
       if (f.Time != null && _parseTime(f.Time) === undefined) e('Time "' + f.Time + '" not understood. Use HH:MM or HH:MM-HH:MM.');
       if (!_isNone(f.Area) && areas.length && areas.indexOf(f.Area.toUpperCase()) < 0) e('Area "' + f.Area + '" is not a live area code.');
-      if (!_isNone(f.Focus) && !(ctx.focuses || {})[f.Focus.toUpperCase()]) {
+      if (it.kind === 'focus') {
+        if (!_isNone(f.Focus)) e('Focus "' + it.title + '" has a Focus field. A focus block is the focus itself.');
+        if (!_isNone(f.Type) && NI_FOCUS_TYPES.indexOf(f.Type.toLowerCase()) < 0) e('Focus type "' + f.Type + '" not recognised. Use ' + NI_FOCUS_TYPES.join(', ') + '.');
+        if (!_isNone(f.Status) && NI_FOCUS_STATUS.indexOf(f.Status.toLowerCase()) < 0) e('Focus status "' + f.Status + '" not recognised. Use ' + NI_FOCUS_STATUS.join(', ') + '.');
+        _resources(f.Resources).forEach(function (r) { if (!r.url) e('Resource "' + r.title + '" needs a web address after a | sign.'); });
+        var same = _focusByTitle(it.title, ctx, true);
+        if (same) it.updatesFocus = same;
+      }
+      if (it.kind === 'milestone' && !_isNone(f.Status) && !NI_MS_STATES[f.Status.toLowerCase()]) e('Milestone status "' + f.Status + '" not recognised. Use not started, in progress, at risk, complete or dropped.');
+      if (!_isNone(f.Tags)) {
+        var tl = typeof root.ftParseList === 'function' ? root.ftParseList(f.Tags) : _tagsLoose(f.Tags);
+        if (tl.bad.length) e('Tag "' + tl.bad[0] + '" is not a framework tag. Use codes such as ofsted:inclusion, eie:do or pyramid:inclusion.');
+      }
+      if (!_isNone(f.Focus) && it.kind !== 'focus' && !(ctx.focuses || {})[f.Focus.toUpperCase()]) {
         // Claude writes notes without knowing the live F1, F2 codes, so a
-        // focus can also be given by its title.
-        var byTitle = _focusByTitle(f.Focus, ctx);
+        // focus can also be given by its title. A focus written in these
+        // same notes is matched first.
+        var byNew = _newFocusByTitle(f.Focus, out.newFocuses);
+        var byTitle = byNew || _focusByTitle(f.Focus, ctx);
         if (byTitle) f.Focus = byTitle;
         else if (/^F\d+$/i.test(String(f.Focus).trim())) e('Focus "' + f.Focus + '" is not in the list.');
+        else if (it.kind === 'milestone') e('Milestone "' + it.title + '" names focus "' + f.Focus + '", which is not open in the Hub or written in these notes.');
         else { w('Focus "' + f.Focus + '" was not found among open focuses, so it is left off. Link it after saving.'); f.Focus = 'none'; }
       }
       if (!_isNone(f.Loop) && !(ctx.loops || {})[f.Loop.toUpperCase()]) e('Loop "' + f.Loop + '" is not in the list.');
@@ -268,17 +309,55 @@
 
   // Focus title -> live code. Exact match first (ignoring case and
   // punctuation), then a single focus whose title contains the text.
-  function _focusByTitle(v, ctx) {
-    var norm = function (s) { return String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim(); };
+  function _norm(s) { return String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function _focusByTitle(v, ctx, exactOnly) {
+    var norm = _norm;
     var want = norm(v), codes = Object.keys(ctx.focuses || {});
     if (want.length < 3) return null;
     var exact = codes.filter(function (c) { return norm(ctx.focuses[c].title) === want; });
     if (exact.length === 1) return exact[0];
+    if (exactOnly) return null;
     var part = codes.filter(function (c) { return norm(ctx.focuses[c].title).indexOf(want) >= 0; });
     return part.length === 1 ? part[0] : null;
   }
 
-  function _kindLabel(k) { return { meeting: 'Meeting', action: 'Action', note: 'Note', evidence: 'Evidence', date: 'Date', update: 'Update', cpd: 'CPD' }[k] || k; }
+  function _newFocusByTitle(v, nf) {
+    var want = _norm(v), codes = Object.keys(nf || {});
+    if (want.length < 3) return null;
+    var exact = codes.filter(function (c) { return _norm(nf[c].title) === want; });
+    if (exact.length === 1) return exact[0];
+    var part = codes.filter(function (c) { return _norm(nf[c].title).indexOf(want) >= 0; });
+    return part.length === 1 ? part[0] : null;
+  }
+  // "Title | https://..." lines -> [{title, url}]
+  function _resources(v) {
+    if (_isNone(v)) return [];
+    return String(v).split('\n').map(function (l) { return l.replace(/^\s*[-*•]\s*/, '').trim(); }).filter(Boolean).map(function (l) {
+      var bits = l.split('|'), url = _link((bits[1] || '').trim());
+      return { title: bits[0].trim(), url: url || null };
+    });
+  }
+  function _lines(v) {
+    if (_isNone(v)) return [];
+    return String(v).split('\n').map(function (l) { return l.replace(/^\s*[-*•]\s*/, '').trim(); }).filter(function (l) { return l && !/^none$/i.test(l); });
+  }
+  // Without framework-tags.js (Node tests), accept any fw:tag shape.
+  function _tagsLoose(v) {
+    var ok = [], bad = [];
+    String(v || '').split(/[,;\n]+/).map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean)
+      .forEach(function (s) { (/^(ofsted|eie|pyramid):[a-z]+$/.test(s) ? ok : bad).push(s); });
+    return { ok: ok, bad: bad };
+  }
+  function _tags(f, text, type, inherit) {
+    if (!_isNone(f.Tags)) {
+      var tl = typeof root.ftParseList === 'function' ? root.ftParseList(f.Tags) : _tagsLoose(f.Tags);
+      return { codes: tl.ok, source: 'set' };
+    }
+    if (typeof root.ftDefaultCodes === 'function') return { codes: root.ftDefaultCodes(text, { type: type, inherit: inherit }), source: 'auto' };
+    return { codes: [], source: 'none' };
+  }
+
+  function _kindLabel(k) { return { meeting: 'Meeting', action: 'Action', note: 'Note', evidence: 'Evidence', date: 'Date', update: 'Update', cpd: 'CPD', focus: 'Focus', milestone: 'Milestone' }[k] || k; }
 
   // "- Book the room" lines -> subtasks.
   function _steps(v, id) {
@@ -353,7 +432,16 @@
   function niBuild(parsed, ctx) {
     var cap = parsed.header.capturedDate, ref = parsed.header.ref, ops = [], meetingIds = {};
     var id = (ctx && ctx.generateId) || (typeof generateId === 'function' ? generateId : function () { return 'id-' + Math.random().toString(16).slice(2, 10); });
-    var focusOf = function (c) { return _isNone(c) ? null : ctx.focuses[c.toUpperCase()]; };
+    // Focuses written in these notes get their ID first, so anything that
+    // names them links to the right one. A focus whose title matches an
+    // open focus updates that focus rather than making a second.
+    var newFocus = {};
+    parsed.items.forEach(function (it) {
+      if (it.kind !== 'focus') return;
+      var ex = it.updatesFocus ? ctx.focuses[it.updatesFocus] : null;
+      newFocus['+' + it.f.Key.toUpperCase()] = { id: ex ? ex.id : id(), title: it.title, tags: null, existingId: ex ? ex.id : null };
+    });
+    var focusOf = function (c) { if (_isNone(c)) return null; var u = c.toUpperCase(); return u[0] === '+' ? newFocus[u] : ctx.focuses[u]; };
     var loopOf = function (c) { return _isNone(c) ? null : ctx.loops[c.toUpperCase()]; };
     var area = function (c) { return _isNone(c) ? null : c.toUpperCase(); };
     var people = function (v) { return _isNone(v) ? [] : v.split(/[,;&]| and /).map(function (s) { return s.trim(); }).filter(Boolean); };
@@ -366,6 +454,10 @@
       var tm = _parseTime(f.Time) || {};
       var meetingRef = _isNone(f.Meeting) ? null : meetingIds[f.Meeting.toUpperCase()];
       var fo = focusOf(f.Focus), lo = loopOf(f.Loop), link = _link(f.Link) || null;
+      var tagText = it.title + '\n' + ['Summary','Text','Detail','Notes','What','Why','How','Who','Impact','Criteria','Steps'].map(function (k) { return f[k] || ''; }).join('\n');
+      var foTags = fo ? (fo.tags || (ctx.focusTags || {})[fo.id] || []) : [];
+      var tg = _tags(f, tagText, it.kind === 'evidence' ? f.Type : null, foTags);
+      op.tags = tg.codes; op.tagSource = tg.source;
       if (area(f.Area)) op.links.push({ type: 'area', label: area(f.Area) });
       if (fo) op.links.push({ type: 'focus', label: fo.title });
       if (lo) op.links.push({ type: 'loop', label: lo.title });
@@ -422,6 +514,26 @@
           startTime: tm.start || null, endTime: tm.end || null, personRefs: people(f.With), areaCode: area(f.Area), status: null,
           notes: _isNone(f.Repeats) ? null : 'Repeats: ' + f.Repeats, linkedFocusId: fo ? fo.id : null,
           resourceUrl: link, source: 'notes-import', importId: importId(f.Key) };
+      } else if (it.kind === 'focus') {
+        var nf = newFocus['+' + f.Key.toUpperCase()];
+        nf.tags = tg.codes;
+        op.dest = 'Focuses';
+        op.updatesFocus = !!nf.existingId;
+        op.entity = { focusId: nf.id, focusType: _isNone(f.Type) ? 'theme' : f.Type.toLowerCase(), title: it.title,
+          startDate: _parseDate(f.Date) || cap || null, what: f.What || '', why: f.Why || '', how: f.How || '', who: f.Who || '', impact: f.Impact || '',
+          linkedAFIIds: [], linkedAreaCodes: area(f.Area) ? [area(f.Area)] : [],
+          resources: _resources(f.Resources).filter(function (r) { return r.url; }).map(function (r) { return { resourceId: id(), title: r.title, url: r.url, fromLibrary: false, addedAt: null }; }),
+          milestones: [], pinnedInstruments: [], status: _isNone(f.Status) ? 'active' : f.Status.toLowerCase(), reviewDate: null,
+          frameworkTags: tg.codes, source: 'notes-import', importId: importId(f.Key) };
+        if (link) op.entity.resources.push({ resourceId: id(), title: it.title, url: link, fromLibrary: false, addedAt: null });
+      } else if (it.kind === 'milestone') {
+        op.dest = 'Action plans';
+        var item = function (t) { return { id: id(), text: t, done: false }; };
+        op.entity = { focusId: fo ? fo.id : null, focusTitle: fo ? fo.title : '', milestone: { milestoneId: id(), title: it.title,
+          dueDate: _parseDate(f.Due) || null, completedDate: null, state: _isNone(f.Status) ? 'not-started' : NI_MS_STATES[f.Status.toLowerCase()],
+          successCriteria: _lines(f.Criteria).map(item), tasks: _lines(f.Steps).map(item), resources: [], notes: f.Detail || '',
+          frameworkTags: tg.codes, importId: importId(f.Key) }, importId: importId(f.Key) };
+        if (op.entity.milestone.dueDate) op.entity.date = op.entity.milestone.dueDate;
       } else if (it.kind === 'cpd') {
         op.dest = 'My CPD';
         op.entity = { id: id(), title: it.title, date: _parseDate(f.Date) || cap || null,
@@ -430,6 +542,7 @@
           confidenceRating: null, linkedFocusId: fo ? fo.id : null, resourceUrl: link,
           source: 'notes-import', importId: importId(f.Key) };
       }
+      if (op.entity && ['evidence', 'action', 'note', 'date', 'meeting'].indexOf(it.kind) >= 0) op.entity.frameworkTags = op.tags;
       ops.push(op);
     });
 
@@ -445,7 +558,7 @@
     return ops;
   }
 
-  var api = { NI_HEADER: NI_HEADER, niParse: niParse, niBuild: niBuild, niParseDate: _parseDate, NI_EVIDENCE_TYPES: NI_EVIDENCE_TYPES, niInitialiseNames: niInitialiseNames, niSafeLink: _link };
+  var api = { NI_HEADER: NI_HEADER, niParse: niParse, niBuild: niBuild, niParseDate: _parseDate, NI_EVIDENCE_TYPES: NI_EVIDENCE_TYPES, niInitialiseNames: niInitialiseNames, niSafeLink: _link, NI_KINDS: NI_KINDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else { root.niParse = niParse; root.niBuild = niBuild; root.NI_HEADER = NI_HEADER; root.niParseDate = _parseDate; root.niInitialiseNames = niInitialiseNames; root.niSafeLink = _link; }
 })(this);

@@ -1,6 +1,10 @@
 /* ================================================================
    meetingnotes.js — DPC Hub
    Meeting notes page (October 2026).
+   v1.6 · 30/11/26 · imports can now create or update a Current Focus and
+   add milestones to its action plan; every item shows its framework tags
+   (Ofsted toolkit, Equity in Education, Digital Learning Pyramid), auto
+   ticked where the rules are sure and offered where they are not.
 
    The digital twin of the printed two-page meeting notes template
    (print/meeting-notes-template.html). Two ways in, one way through:
@@ -50,7 +54,7 @@ const MN_MARKS = [
   { value: 'E', label: 'E · Evidence' },
   { value: '?', label: '? · Check' },
 ];
-const MN_DEST_ORDER = ['Meetings', 'Tasks', 'Task changes', 'Calendar', 'Notes', 'My CPD'];
+const MN_DEST_ORDER = ['Focuses', 'Action plans', 'Meetings', 'Tasks', 'Task changes', 'Calendar', 'Notes', 'My CPD'];
 const MN_TABS = ['write', 'paper', 'claude', 'transcript'];
 
 let _mn = { tab: 'write', draft: null, review: null, lastImport: null, saveTimer: null };
@@ -105,6 +109,11 @@ function initMeetingNotes() {
       .mn-meta { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; font-size:var(--text-xs); }
       .mn-chip { background:var(--color-light); color:var(--color-navy); padding:2px 8px; border-radius:999px; }
       .mn-chip--update { background:var(--color-amber-lt); color:#7A4B00; }
+      .mn-chip--tag { border:1px solid var(--color-teal); }
+      .mn-tags { margin-top:6px; }
+      .mn-tags summary { cursor:pointer; font-size:var(--text-xs); color:var(--color-navy); font-weight:bold; min-height:24px; }
+      .mn-tags label { display:flex; gap:6px; align-items:flex-start; font-size:var(--text-xs); margin:4px 0; }
+      .mn-tags .mn-why { color:var(--color-slate); display:block; }
       .mn-extra { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; margin-top:6px; }
       .mn-extra details summary { cursor:pointer; color:var(--color-navy); font-size:var(--text-sm); text-decoration:underline; min-height:24px; }
       .mn-extra .mn-linkbox { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:4px; }
@@ -259,7 +268,8 @@ function _mnContext() {
   const loopList = (typeof getOpenGapAFIs === 'function' ? getOpenGapAFIs() : ((window.DPC_DATA.afi && window.DPC_DATA.afi.afis) || []))
     .slice().sort(byCreated);
   const ctx = { areas: areas.map(a => a.areaCode), areaNames: areas.map(a => a.areaName || ''), areaList: areas,
-    focuses: {}, loops: {}, focusCodeById: {}, loopCodeById: {}, focusList, loopList, taskIds: {} };
+    focuses: {}, loops: {}, focusCodeById: {}, loopCodeById: {}, focusList, loopList, taskIds: {}, focusTags: {} };
+  focusList.forEach(f => { ctx.focusTags[f.focusId] = f.frameworkTags || []; });
   _mnCalendar().forEach(e => { if (e.entryType === 'task') ctx.taskIds[e.entryId] = true; });
   focusList.forEach((f, i) => { const c = 'F' + (i + 1); ctx.focuses[c] = { id: f.focusId, title: f.title || 'Untitled focus' }; ctx.focusCodeById[f.focusId] = c; });
   loopList.forEach((l, i) => {
@@ -751,6 +761,13 @@ function _mnReview(text, source) {
     _mnSay('All tasks signed off. They will be saved as done.');
   });
   panel.querySelectorAll('input[data-link]').forEach(inp => inp.addEventListener('change', () => _mnSetLinkFromInput(inp)));
+  panel.querySelectorAll('input[data-tagop]').forEach(cb => cb.addEventListener('change', () => {
+    const o = ops[+cb.dataset.tagop], h = _mnTagHolder(o);
+    const list = (h.frameworkTags || []).filter(c => c !== cb.value);
+    if (cb.checked) list.push(cb.value);
+    h.frameworkTags = list;
+    _mnSay((cb.checked ? 'Tag added: ' : 'Tag removed: ') + (typeof ftLabel === 'function' ? ftLabel(cb.value) : cb.value));
+  }));
   document.getElementById('mn-back').addEventListener('click', () => _mnBack(text, source));
   document.getElementById('mn-apply').addEventListener('click', () => _mnApply());
   count();
@@ -773,13 +790,43 @@ function _mnItemHtml(o, i) {
           ${o.links.filter(l => l.type !== 'meeting').map(l => `<span class="mn-chip">${_mnEsc((l.type === 'area' ? 'Area ' : l.type === 'focus' ? 'Focus: ' : 'Loop: ') + l.label)}</span>`).join('')}
           ${o.entity.attendees != null ? `<span class="mn-chip">${_mnEsc(o.entity.attendees)} attended</span>` : ''}
           ${_mnTaskChips(o)}
-          ${o.existing ? '<span class="mn-chip mn-chip--update">Updates earlier import</span>' : ''}
+          ${o.existing || o.updatesFocus ? `<span class="mn-chip mn-chip--update">${o.kind === 'focus' ? 'Updates the open focus with this title' : 'Updates earlier import'}</span>` : ''}
+          ${o.kind === 'milestone' && o.entity.focusTitle ? `<span class="mn-chip">Focus: ${_mnEsc(o.entity.focusTitle)}</span>` : ''}
+          ${_mnOpTags(o).map(c => `<span class="mn-chip mn-chip--tag">${_mnEsc(typeof ftLabel === 'function' ? ftLabel(c) : c)}</span>`).join('')}
           ${o.note ? `<span>${_mnEsc(o.note)}</span>` : ''}
           ${o.warnings.length ? `<ul class="mn-warn">${o.warnings.map(w => `<li>${_mnEsc(w)}</li>`).join('')}</ul>` : ''}
         </div>
         ${_mnExtraHtml(o, i)}
+        ${_mnTagsHtml(o, i)}
       </div>
     </div>`;
+}
+
+// ── Framework tags (30/11/26) ────────────────────────────────
+// Where the tags live on each kind of item.
+function _mnTagHolder(o) { return o.kind === 'milestone' ? o.entity.milestone : o.entity; }
+function _mnOpTags(o) { const h = _mnTagHolder(o); return (h && h.frameworkTags) || []; }
+function _mnOpTagText(o) {
+  const e = o.entity || {};
+  return [o.title, e.summary, e.text, e.notes, e.myNotes, e.what, e.why, e.how, e.who, e.impact,
+    o.kind === 'milestone' ? (e.milestone.successCriteria || []).map(x => x.text).join(' ') : ''].filter(Boolean).join('\n');
+}
+function _mnTagsHtml(o, i) {
+  if (typeof ftSuggest !== 'function' || o.kind === 'update' || o.kind === 'cpd') return '';
+  const current = _mnOpTags(o);
+  const sug = ftSuggest(_mnOpTagText(o), { type: o.kind === 'evidence' ? o.entity.activityType : null });
+  const codes = current.concat(sug.map(t => t.code).filter(c => current.indexOf(c) < 0));
+  if (!codes.length) return '';
+  const whyOf = c => { const t = sug.find(x => x.code === c); return t ? t.why.join(' ') : (o.tagSource === 'set' ? 'Set in the notes.' : ''); };
+  return `<details class="mn-tags">
+      <summary>Framework tags (${current.length} ticked) ${o.tagSource === 'set' ? 'set in the notes' : 'suggested by the Hub'}</summary>
+      ${codes.map((c, k) => `<label for="mn-tag-${i}-${k}">
+          <input type="checkbox" id="mn-tag-${i}-${k}" data-tagop="${i}" value="${_mnEsc(c)}"${current.indexOf(c) >= 0 ? ' checked' : ''}>
+          <span><strong>${_mnEsc(typeof ftLabel === 'function' ? ftLabel(c) : c)}</strong>
+          <span class="mn-why">${_mnEsc(whyOf(c))}</span>
+          <span class="mn-why">${_mnEsc(typeof ftPlain === 'function' ? ftPlain(c) : '')}</span></span>
+        </label>`).join('')}
+    </details>`;
 }
 
 // ── Resource links and sign-off (November 2026) ──────────────
@@ -883,9 +930,15 @@ function _mnDeleteCPD(id) {
 }
 function _mnActivities() { return typeof getAllActivities === 'function' ? getAllActivities() : []; }
 
+function _mnAllFocuses() { return (window.DPC_DATA.currentFocus && window.DPC_DATA.currentFocus.focuses) || []; }
 function _mnFindExisting(o) {
   if (o.kind === 'update') return null;
   const id = o.entity.importId;
+  if (o.kind === 'focus') return _mnAllFocuses().find(f => f.importId === id || f.focusId === o.entity.focusId) || null;
+  if (o.kind === 'milestone') {
+    for (const f of _mnAllFocuses()) { const m = (f.milestones || []).find(x => x.importId === id); if (m) return m; }
+    return null;
+  }
   if (o.kind === 'note') return _mnNotes().find(n => n.importId === id) || null;
   if (o.kind === 'evidence') return _mnActivities().find(a => a.importId === id) || null;
   if (o.kind === 'cpd') return _mnCPD().find(c => c.importId === id) || null;
@@ -951,10 +1004,59 @@ async function _mnApply(e, offlineOk) {
     if (ex && o.kind === 'cpd') o.entity.id = ex.id;
   });
   const mapId = (id) => idMap[id] || id;
+
+  // Focuses first, so milestones and links have something to point at.
+  // A focus already in the Hub (same import, or an open focus with the
+  // same title) keeps its ID, milestones and resources; text fields are
+  // only filled where these notes have something to say.
+  const focusMap = {};
+  r.ops.filter(o => o.kind === 'focus').forEach(o => {
+    const ex = _mnFindExisting(o);
+    if (ex) focusMap[o.entity.focusId] = ex.focusId;
+    if (!o.include) { if (!ex) focusMap[o.entity.focusId] = null; return; }
+    const ent = o.entity, prev = ex ? JSON.parse(JSON.stringify(ex)) : null;
+    let rec = ent;
+    if (ex) {
+      rec = { ...ex };
+      ['what', 'why', 'how', 'who', 'impact'].forEach(k => { if (ent[k]) rec[k] = ent[k]; });
+      rec.title = ent.title; rec.focusType = ent.focusType || ex.focusType; rec.status = ent.status || ex.status;
+      rec.frameworkTags = ent.frameworkTags && ent.frameworkTags.length ? ent.frameworkTags : (ex.frameworkTags || []);
+      rec.linkedAreaCodes = Array.from(new Set((ex.linkedAreaCodes || []).concat(ent.linkedAreaCodes || [])));
+      const urls = (ex.resources || []).map(x => x.url);
+      rec.resources = (ex.resources || []).concat(ent.resources.filter(x => urls.indexOf(x.url) < 0));
+      rec.importId = ex.importId || ent.importId;
+    }
+    rec.resources = (rec.resources || []).map(x => ({ ...x, addedAt: x.addedAt || nowISO() }));
+    saveCurrentFocus(rec);
+    undo.push({ store: 'focus', id: rec.focusId, prev });
+  });
+  const mapFocus = (fid) => (fid && Object.prototype.hasOwnProperty.call(focusMap, fid)) ? focusMap[fid] : fid;
+  chosen.forEach(o => {
+    if (!o.entity || o.kind === 'focus') return;
+    if (o.entity.linkedFocusId) o.entity.linkedFocusId = mapFocus(o.entity.linkedFocusId);
+    if (o.kind === 'milestone') o.entity.focusId = mapFocus(o.entity.focusId);
+    if (Array.isArray(o.entity.links)) o.entity.links = o.entity.links.map(l => l && l.type === 'focus' ? { ...l, id: mapFocus(l.id) } : l).filter(l => !(l && l.type === 'focus' && !l.id));
+  });
   const chosenTaskIds = chosen.filter(o => o.kind === 'action').map(o => o.entity.entryId);
 
   chosen.forEach(o => {
     const ent = o.entity;
+    if (o.kind === 'focus') return;
+    if (o.kind === 'milestone') {
+      const focus = _mnAllFocuses().find(f => f.focusId === ent.focusId);
+      if (!focus) return;
+      const prev = JSON.parse(JSON.stringify(focus));
+      const ms = ent.milestone;
+      const ex = (focus.milestones || []).find(m => m.importId === ms.importId) || (focus.milestones || []).find(m => String(m.title).toLowerCase() === ms.title.toLowerCase());
+      const rec = ex ? { ...ex, title: ms.title, dueDate: ms.dueDate || ex.dueDate, notes: ms.notes || ex.notes,
+        successCriteria: (ex.successCriteria || []).concat(ms.successCriteria.filter(c => !(ex.successCriteria || []).some(x => x.text === c.text))),
+        tasks: (ex.tasks || []).concat(ms.tasks.filter(c => !(ex.tasks || []).some(x => x.text === c.text))),
+        frameworkTags: ms.frameworkTags && ms.frameworkTags.length ? ms.frameworkTags : (ex.frameworkTags || []), importId: ms.importId }
+        : { ...ms, createdAt: nowISO() };
+      saveMilestone(focus, rec);
+      undo.push({ store: 'focus', id: focus.focusId, prev });
+      return;
+    }
     if (o.kind === 'meeting') {
       ent.actions = ent.actions.filter(act => chosenTaskIds.indexOf(act.linkedTaskId) >= 0)
         .map(act => ({ ...act, linkedTaskId: mapId(act.linkedTaskId) }));
@@ -1102,6 +1204,10 @@ async function _mnUndo() {
     else if (u.store === 'note') { if (u.prev) saveNote(u.prev); else deleteNote(u.id); }
     else if (u.store === 'cpd') { if (u.prev) _mnSaveCPD(u.prev); else _mnDeleteCPD(u.id); }
     else if (u.store === 'activity') { _mnRemoveActivity(u.id); if (u.prev) { const p = { ...u.prev }; delete p.areaName; saveActivity(p); } }
+    else if (u.store === 'focus') {
+      if (u.prev) saveCurrentFocus(u.prev);
+      else { const all = _mnAllFocuses(); const k = all.findIndex(f => f.focusId === u.id); if (k >= 0) { all.splice(k, 1); _dirty.add('data-current-focus.json'); _writeLocalSnapshot(); } }
+    }
     else if (u.store === 'afi') { const afis = window.DPC_DATA.afi.afis; const i = afis.findIndex(a => a.afiId === u.id); if (i >= 0) afis[i] = u.prev; saveAFI(u.prev); }
   });
   if (typeof forceSaveNow === 'function' && typeof UI !== 'undefined') { try { await forceSaveNow(UI); } catch (e) { /* autosave will retry */ } }

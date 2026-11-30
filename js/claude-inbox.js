@@ -2,6 +2,8 @@
    claude-inbox.js — DPC Hub
    From Claude: notes Claude has written up, waiting for approval
    (October 2026).
+   30/11/26: notes can now carry Focus and Milestone blocks; both count
+   towards "in the Hub".
 
    How it works (November 2026: no GitHub token)
      1. Graeme talks a meeting through with Claude. Claude writes it
@@ -117,7 +119,7 @@ function _ciDescribe(name, text) {
   const date = line(/^Captured\s*:\s*(.+)$/mi);
   const area = line(/^Area\s*:\s*(.+)$/mi);
   const counts = {};
-  (text.match(/^##\s*(Action|Date|Evidence|Note|Update|CPD)\s*:/gmi) || []).forEach(h => {
+  (text.match(/^##\s*(Action|Date|Evidence|Note|Update|CPD|Focus|Milestone)\s*:/gmi) || []).forEach(h => {
     const k = h.replace(/^##\s*/, '').replace(/\s*:$/, '').toLowerCase(); counts[k] = (counts[k] || 0) + 1;
   });
   const checks = (text.match(/^##\s*Check\s*$([\s\S]*)/mi) || ['', ''])[1].split('\n').filter(l => /^\s*[-*•]\s+\S/.test(l)).length;
@@ -134,6 +136,9 @@ function ciIsApplied(ref) {
   if (hit(D.calendar && D.calendar.entries) || hit(D.notes && D.notes.notes)) return true;
   if (hit(D.activities && D.activities.activities)) return true;
   if (hit(D.cpd && D.cpd.entries)) return true;
+  // 30/11/26: focuses and their milestones can come in from notes too.
+  const fos = (D.currentFocus && D.currentFocus.focuses) || [];
+  if (hit(fos) || fos.some(f => hit(f.milestones))) return true;
   return ((D.areas && D.areas.areas) || []).some(a => hit(a.activityLog));
 }
 
@@ -209,7 +214,7 @@ function _ciRenderList(panel) {
               <span class="mn-chip${st === 'new' ? '' : ' mn-chip--update'}">${label[st]}</span>
               ${it.date ? `<span class="mn-chip">${_mnEsc(_ciDate(it.date))}</span>` : ''}
               ${it.area ? `<span class="mn-chip">Area ${_mnEsc(it.area)}</span>` : ''}
-              ${Object.keys(it.counts).map(k => `<span class="mn-chip">${it.counts[k]} ${k === 'cpd' ? 'CPD ' + (it.counts[k] === 1 ? 'entry' : 'entries') : _mnEsc(k) + (it.counts[k] === 1 ? '' : 's')}</span>`).join('')}
+              ${Object.keys(it.counts).map(k => `<span class="mn-chip">${it.counts[k]} ${k === 'cpd' ? 'CPD ' + (it.counts[k] === 1 ? 'entry' : 'entries') : _mnEsc(k) + (it.counts[k] === 1 ? '' : (k === 'focus' ? 'es' : 's'))}</span>`).join('')}
               ${it.checks ? `<span class="mn-chip mn-chip--update">${it.checks} question${it.checks === 1 ? '' : 's'} to settle</span>` : ''}
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
