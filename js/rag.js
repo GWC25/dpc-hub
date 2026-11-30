@@ -1,4 +1,5 @@
-// DPC Hub · js/rag.js · v1.2 · 02/10/26 · Session RAG-1 — shows the evidence-based suggestion (ragevidence.js) above the dimension rows
+// DPC Hub · js/rag.js · v1.3 · 30/11/26 · "By framework" panel: the area's scores read by Ofsted evaluation area, Equity in Education step and Pyramid layer
+// v1.2 · 02/10/26 · Session RAG-1 — shows the evidence-based suggestion (ragevidence.js) above the dimension rows
 // v1.1 · 02/09/26 · Session 64 — captures unrounded Health Check basis on snapshot save
 // RAG Matrix module. 8-dimension scoring 1-5 with rationale and snapshot history.
 // Called from areas.js initRAGTab(areaCode). Writes to area.ragDimensions via saveArea().
@@ -25,6 +26,8 @@ function initRAGTab(areaCode) {
     <div id="rag-dimension-rows" role="list" aria-label="RAG dimension scores">
       ${RAG_DIMENSIONS.map(dim => _buildDimRow(dim, dims[dim.id])).join('')}
     </div>
+
+    ${_ragFrameworkPanel(dims)}
 
     <!-- Snapshot modal -->
     <div id="rag-modal" role="dialog" aria-modal="true" aria-labelledby="rag-modal-title" style="
@@ -290,6 +293,41 @@ function _wireRAGEvents(areaCode) {
       document.removeEventListener('keydown', ragEsc);
     }
   });
+}
+
+// ── By framework (30/11/26) ───────────────────────────────────
+// Reads the saved dimension scores through FT_RAG_MAP. Nothing is
+// stored: change a dimension score and this follows.
+function _ragDimLabel(id) { const d = RAG_DIMENSIONS.find(x => x.id === id); return d ? d.label : id; }
+function _ragFrameworkPanel(dims) {
+  if (typeof ftRagByTag !== 'function' || typeof FT_FRAMEWORKS === 'undefined') return '';
+  const by = ftRagByTag(dims);
+  if (!Object.keys(by).length) return '';
+  const row = (code, t) => {
+    const r = by[code];
+    if (!r) return `<tr><th scope="row" style="text-align:left;padding:6px 8px;font-weight:normal;color:var(--color-muted);">${_escHtml(t.label)}</th><td style="padding:6px 8px;color:var(--color-muted);">Not scored</td><td></td></tr>`;
+    const band = Math.round(r.avg);
+    return `<tr style="border-top:1px solid var(--color-border);">
+      <th scope="row" style="text-align:left;padding:6px 8px;font-weight:bold;color:var(--color-slate);">${_escHtml(t.label)}</th>
+      <td style="padding:6px 8px;white-space:nowrap;"><span style="display:inline-block;min-width:40px;text-align:center;background:${_ragBg(band)};color:${_ragText(band)};font-weight:bold;padding:2px 8px;border-radius:var(--radius-sm);">${r.avg.toFixed(1)}</span>
+        <span style="font-size:var(--text-xs);color:var(--color-slate);margin-left:4px;">${_escHtml(RAG_LABELS[band] || '')}</span></td>
+      <td style="padding:6px 8px;font-size:var(--text-xs);color:var(--color-muted);">From ${r.dims.map(_ragDimLabel).map(_escHtml).join(', ')}</td>
+    </tr>`;
+  };
+  const block = fw => {
+    const F = FT_FRAMEWORKS[fw];
+    return `<table style="width:100%;border-collapse:collapse;font-size:var(--text-sm);margin-bottom:var(--space-md);">
+      <caption style="text-align:left;font-weight:bold;color:var(--color-navy);padding:4px 0;">${_escHtml(F.long)}</caption>
+      <thead><tr><th scope="col" style="text-align:left;padding:4px 8px;font-size:var(--text-xs);color:var(--color-muted);">Part of the framework</th><th scope="col" style="text-align:left;padding:4px 8px;font-size:var(--text-xs);color:var(--color-muted);">Score</th><th scope="col" style="text-align:left;padding:4px 8px;font-size:var(--text-xs);color:var(--color-muted);">Worked out from</th></tr></thead>
+      <tbody>${Object.keys(F.tags).filter(t => ftFedByRag(fw + ':' + t)).map(t => row(fw + ':' + t, F.tags[t])).join('')}</tbody>
+    </table>`;
+  };
+  return `
+    <section aria-labelledby="rag-fw-h" style="margin-top:var(--space-xl);">
+      <h3 id="rag-fw-h" style="font-size:var(--text-lg);font-weight:var(--font-bold);color:var(--color-navy);margin-bottom:var(--space-xs);">By framework</h3>
+      <p style="font-size:var(--text-sm);color:var(--color-muted);margin-bottom:var(--space-md);">The same scores, read by framework. Each score is the average of the dimensions that evidence it. Nothing extra to enter.</p>
+      ${['ofsted', 'eie', 'pyramid'].map(block).join('')}
+    </section>`;
 }
 
 // ── Helpers ───────────────────────────────────────────────────

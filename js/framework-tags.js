@@ -1,5 +1,8 @@
 /* ================================================================
-   framework-tags.js — DPC Hub · v1.0 · 30/11/26
+   framework-tags.js — DPC Hub · v1.1 · 30/11/26
+   v1.1: the eight RAG dimensions map to framework tags (FT_RAG_MAP), so
+   every area RAG score also reads as a score by Ofsted evaluation area,
+   Equity in Education step and Pyramid layer (ftRagByTag).
    Framework tags: suggests where a piece of evidence, an action or a
    focus sits in three frameworks, so Graeme can report against them
    while he builds confidence with the language.
@@ -139,6 +142,45 @@
 
   var FT_AUTO = 2;
 
+  // Each RAG dimension and the tags it evidences. Agreed 30/11/26; see
+  // Files 04-quality-and-evidence/quality-reference/toolkit-v2-review.md.
+  var FT_RAG_MAP = {
+    staffCapability:         ['ofsted:ctt', 'eie:do', 'pyramid:foundations'],
+    hoaLeadership:           ['ofsted:leadership', 'eie:plan'],
+    infrastructure:          ['ofsted:leadership', 'pyramid:foundations'],
+    digitalSkillsAssessment: ['ofsted:achievement', 'eie:assess', 'pyramid:foundations'],
+    curriculumIntegration:   ['ofsted:ctt', 'eie:do', 'pyramid:inclusion'],
+    learnerReadiness:        ['ofsted:achievement', 'ofsted:inclusion', 'eie:assess', 'pyramid:foundations'],
+    accessibilityInclusion:  ['ofsted:inclusion', 'ofsted:ctt', 'eie:do', 'pyramid:inclusion'],
+    digitalLeadEngagement:   ['ofsted:leadership', 'eie:review']
+  };
+
+  /* ftRagByTag(ragDimensions) -> { code: { avg, n, dims: [dimension ids] } }
+     The plain mean of the scored dimensions that feed each tag. Tags with
+     no scored dimension are left out. */
+  function ftRagByTag(dims) {
+    var acc = {};
+    Object.keys(FT_RAG_MAP).forEach(function (d) {
+      var sc = dims && dims[d] && Number(dims[d].score);
+      if (!sc) return;
+      FT_RAG_MAP[d].forEach(function (code) {
+        var a = acc[code] = acc[code] || { sum: 0, n: 0, dims: [] };
+        a.sum += sc; a.n += 1; a.dims.push(d);
+      });
+    });
+    var out = {};
+    Object.keys(acc).forEach(function (c) { out[c] = { avg: Math.round(acc[c].sum / acc[c].n * 10) / 10, n: acc[c].n, dims: acc[c].dims }; });
+    return out;
+  }
+
+  // True when at least one RAG dimension evidences the tag. Tags no
+  // dimension feeds (Participation and development, Skills needs,
+  // Safeguarding) are left out of the RAG views rather than shown empty.
+  function ftFedByRag(code) { return Object.keys(FT_RAG_MAP).some(function (d) { return FT_RAG_MAP[d].indexOf(code) >= 0; }); }
+
+  // Which tags each dimension feeds, as labels, for display.
+  function ftRagTagsFor(dimId) { return (FT_RAG_MAP[dimId] || []).slice(); }
+
   function ftLabel(code) {
     var p = String(code || '').split(':'), fw = FT_FRAMEWORKS[p[0]];
     var t = fw && fw.tags[p[1]];
@@ -206,6 +248,7 @@
   }
 
   var api = { FT_FRAMEWORKS: FT_FRAMEWORKS, FT_RULES: FT_RULES, ftSuggest: ftSuggest, ftDefaultCodes: ftDefaultCodes,
+    FT_RAG_MAP: FT_RAG_MAP, ftRagByTag: ftRagByTag, ftFedByRag: ftFedByRag, ftRagTagsFor: ftRagTagsFor,
     ftLabel: ftLabel, ftPlain: ftPlain, ftIsCode: ftIsCode, ftAllCodes: ftAllCodes, ftParseList: ftParseList, ftCoverage: ftCoverage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else Object.keys(api).forEach(function (k) { root[k] = api[k]; });

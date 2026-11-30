@@ -1,3 +1,4 @@
+// v1.4 · 30/11/26 · RAG tab: "College by framework" table (Ofsted evaluation areas, Equity in Education, Pyramid) from the area scores
 // Job A5 (09/09/26): AFI counts here exclude strengths — see isGapAFI().
 // DPC Hub · js/dashboard.js · v1.3 · 02/10/26 · Session RAG-3 — Support Priorities tab redesigned; Loops Overview and RAG table count areas for improvement only (no strengths)
 // v1.2 · 02/10/26 · Session RAG-3 — adds Support Priorities tab (support-priority.js)
@@ -104,6 +105,7 @@ function _renderDashRAG() {
       <button type="button" id="dash-college-ap-link" class="btn btn--ghost btn--sm">Download College Action Plan Overview →</button>
     </div>
     <div id="dash-rag-table" style="overflow-x:auto;"></div>
+    <div id="dash-rag-framework" style="margin-top:var(--space-xl);"></div>
   `;
 
   _renderRAGTable();
@@ -184,6 +186,7 @@ function _renderRAGTable() {
     `;
   }
 
+  _renderRAGFramework(areas);
   const table = document.getElementById('dash-rag-table');
   if (!table) return;
 
@@ -229,6 +232,42 @@ function _renderRAGTable() {
       </tbody>
     </table>
   `;
+}
+
+// ── College by framework (30/11/26) ─────────────────────────────
+// For each framework tag: the average across areas of each area's
+// framework score (ftRagByTag), how many areas are scored, and the areas
+// at 1 or 2, so the weakest places are named. Follows the filters above.
+function _renderRAGFramework(areas) {
+  const box = document.getElementById('dash-rag-framework');
+  if (!box) return;
+  if (typeof ftRagByTag !== 'function' || typeof FT_FRAMEWORKS === 'undefined') { box.innerHTML = ''; return; }
+  const per = areas.map(a => ({ area: a, by: ftRagByTag(a.ragDimensions || {}) }));
+  if (!per.some(p => Object.keys(p.by).length)) { box.innerHTML = ''; return; }
+  const bg = s => ['','var(--rag-1-bg)','var(--rag-2-bg)','var(--rag-3-bg)','var(--rag-4-bg)','var(--rag-5-bg)'][s] || 'var(--color-light)';
+  const tx = s => ['','var(--rag-1-text)','var(--rag-2-text)','var(--rag-3-text)','var(--rag-4-text)','var(--rag-5-text)'][s] || 'var(--color-muted)';
+  const rows = fw => Object.keys(FT_FRAMEWORKS[fw].tags).filter(t => ftFedByRag(fw + ':' + t)).map(t => {
+    const code = fw + ':' + t, vals = per.filter(p => p.by[code]);
+    const avg = vals.length ? Math.round(vals.reduce((s, p) => s + p.by[code].avg, 0) / vals.length * 10) / 10 : null;
+    const low = vals.filter(p => p.by[code].avg < 2.5).sort((a, b) => a.by[code].avg - b.by[code].avg);
+    const band = avg ? Math.round(avg) : 0;
+    return `<tr style="border-top:1px solid var(--color-border);">
+      <th scope="row" style="text-align:left;padding:6px 8px;color:var(--color-slate);">${_dEsc(FT_FRAMEWORKS[fw].tags[t].label)}</th>
+      <td style="padding:6px 8px;white-space:nowrap;">${avg ? `<span style="display:inline-block;min-width:40px;text-align:center;background:${bg(band)};color:${tx(band)};font-weight:bold;padding:2px 8px;border-radius:var(--radius-sm);">${avg.toFixed(1)}</span> <span style="font-size:var(--text-xs);color:var(--color-slate);">${_dEsc(RAG_LABELS[band] || '')}</span>` : '<span style="color:var(--color-muted);">Not scored</span>'}</td>
+      <td style="padding:6px 8px;color:var(--color-slate);">${vals.length} of ${areas.length}</td>
+      <td style="padding:6px 8px;font-size:var(--text-xs);color:var(--color-slate);">${low.length ? low.slice(0, 6).map(p => _dEsc(p.area.areaCode) + ' ' + p.by[code].avg.toFixed(1)).join(', ') + (low.length > 6 ? ` and ${low.length - 6} more` : '') : 'None'}</td>
+    </tr>`;
+  }).join('');
+  const th = l => `<th scope="col" style="text-align:left;padding:4px 8px;font-size:var(--text-xs);color:var(--color-muted);">${l}</th>`;
+  box.innerHTML = `
+    <h3 style="font-size:var(--text-base);font-weight:bold;color:var(--color-navy);margin-bottom:var(--space-xs);">College by framework</h3>
+    <p style="font-size:var(--text-xs);color:var(--color-muted);margin-bottom:var(--space-sm);">Area scores read by framework, for the areas shown above. Each area's framework score is the average of the dimensions that evidence it; this is the average of those across areas. Areas below 2.5 are listed so the weakest places are named.</p>
+    ${['ofsted', 'eie', 'pyramid'].map(fw => `
+      <table style="width:100%;border-collapse:collapse;font-size:var(--text-sm);margin-bottom:var(--space-md);">
+        <caption style="text-align:left;font-weight:bold;color:var(--color-navy);padding:4px 0;">${_dEsc(FT_FRAMEWORKS[fw].long)}</caption>
+        <thead><tr>${th('Part of the framework')}${th('College average')}${th('Areas scored')}${th('Areas below 2.5')}</tr></thead>
+        <tbody>${rows(fw)}</tbody>
+      </table>`).join('')}`;
 }
 
 // ── Numerical Impact (Session 41) ─────────────────────────────────
