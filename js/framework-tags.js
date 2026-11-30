@@ -1,5 +1,7 @@
 /* ================================================================
-   framework-tags.js — DPC Hub · v1.4 · 30/11/26
+   framework-tags.js — DPC Hub · v1.5 · 30/11/26
+   v1.5: tag meanings checked against the toolkit PDF (v2.0, June 2026);
+   Inclusion and Participation wording brought closer to the text.
    v1.4: every suggested tag is ticked. Each one carries a reason, so it
    is reported against; untick in the review if the reason does not hold.
    v1.3: ftCodesFor (one record's tags, saved or by rule) and ftTableRows
@@ -50,7 +52,7 @@
       long: 'Ofsted further education and skills inspection toolkit (for use from September 2026)',
       tags: {
         inclusion: { label: 'Inclusion',
-          plain: 'How needs are identified and barriers reduced. A graduated approach (assess, plan, do, review) with trained staff, high expectations, and support reviewed and withdrawn when no longer needed so learners become more independent.' },
+          plain: 'High expectations for all, needs identified quickly and accurately, and a graduated approach (a continuous cycle of assess, plan, do and review) with trained staff. At the strong standard, leaders spot when extra support is no longer needed or can be reduced, so learners become more independent.' },
         leadership: { label: 'Leadership and governance',
           plain: 'Leaders know strengths and areas to develop and act on them. Professional learning is well planned. Staff wellbeing and workload are considered.' },
         skills: { label: 'Contribution to meeting skills needs',
@@ -60,7 +62,7 @@
         achievement: { label: 'Achievement',
           plain: 'Learners progress from their starting points, achieve, and move on to positive destinations. Includes developing the English, mathematical and digital skills they need to study the curriculum.' },
         participation: { label: 'Participation and development',
-          plain: 'Attendance, behaviour, wellbeing, wider development, careers, and planned support for learners with high needs to build resilience, confidence and independence.' },
+          plain: 'Attendance, behaviour, wellbeing, wider development, careers, and planned support and activities for learners with high needs to develop their resilience, confidence and independence over time.' },
         safeguarding: { label: 'Safeguarding',
           plain: 'Arrangements that keep learners safe, including online.' }
       }
@@ -93,7 +95,7 @@
       why: 'Assistive technology is how barriers are reduced and independence built.' },
     { id: 'independence', any: /\b(independen\w*|normal way of working|withdraw\w* support|fad\w* support|step\w* back|hand\w* (over|control))\b/i,
       tags: { 'ofsted:inclusion': 2, 'eie:review': 2 },
-      why: 'Reducing support as learners become independent is the strong standard in Inclusion.' },
+      why: 'Spotting when support can be reduced so learners become more independent is the strong standard in Inclusion.' },
     { id: 'send', any: /\b(SEND|high needs|education, health and care|EHC plans?|LSAs?|learning support|SEND leads?|access arrangements?)\b/,
       tags: { 'ofsted:inclusion': 2 },
       why: 'Work with or for learners with SEND or high needs sits in Inclusion.' },
