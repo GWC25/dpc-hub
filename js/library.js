@@ -1,4 +1,5 @@
-// DPC Hub · js/library.js · v1.2 · 30/11/26 · filter by when an entry was added (this term, last term, this year), alongside type and category
+// DPC Hub · js/library.js · v1.3 · 30/11/26 · "Added this week" filter
+// v1.2 · 30/11/26 · filter by when an entry was added (this term, last term, this year), alongside type and category
 // v1.1 · 13/11/26 · DA&I support tags (format and elements) on DPC-created entries, suggested from the title
 // v1.0 · 31/07/26 · Session 32
 // v1.1 (Sept 2026) — shows where an entry is used: which Current Focus
@@ -40,6 +41,7 @@ function initLibrary() {
         </select>
         <select id="lib-filter-period" class="form-select" style="width:auto;min-height:40px;font-size:var(--text-sm);" aria-label="Filter by when it was added">
           <option value="">Any time</option>
+          <option value="week">Added this week</option>
           <option value="term">Added this term</option>
           <option value="last">Added last term</option>
           <option value="year">Added this year</option>

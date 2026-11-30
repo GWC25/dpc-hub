@@ -1,4 +1,5 @@
-// DPC Hub · js/showcase.js · v1.2 · 30/11/26 · every number opens a report of what is behind it (training, coaching, learning walks, resources with why and where they went, areas reached); confidence bars open the people behind them; chain of change redrawn as a flow; learner digital skills explained and clickable
+// DPC Hub · js/showcase.js · v1.3 · 30/11/26 · Resources created counts the same list as its report (logged resources plus DPC-created Library entries); the report filters by Library category and by where a resource went; scPeriod('week')
+// v1.2 · 30/11/26 · every number opens a report of what is behind it (training, coaching, learning walks, resources with why and where they went, areas reached); confidence bars open the people behind them; chain of change redrawn as a flow; learner digital skills explained and clickable
 // v1.1 · 30/11/26 · chain of change: your own context line on each link and evidence behind every figure; confidence chart aligned, with the same-people comparison; every framework cell opens its records; a count of focus lines to review
 // v1.0 · 30/11/26 · new home page
 // Home has two views of the same data:
@@ -34,6 +35,13 @@ function _scTermOf(d) {
 }
 function scPeriod(kind, today) {
   const t = today ? new Date(today + 'T12:00:00') : new Date();
+  if (kind === 'week') {
+    const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const mon = new Date(t); mon.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+    const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+    const pm = new Date(mon); pm.setDate(mon.getDate() - 7); const ps = new Date(pm); ps.setDate(pm.getDate() + 6);
+    return { name: 'This week', from: iso(mon), to: iso(sun), prev: { name: 'Last week', from: iso(pm), to: iso(ps) } };
+  }
   const cur = _scTermOf(t);
   if (kind === 'year') {
     const y = (t.getMonth() + 1) >= 9 ? t.getFullYear() : t.getFullYear() - 1;
@@ -89,15 +97,30 @@ function _scOpenEvidence(title, how, rows, opts) {
       ${opts.lead ? `<p style="margin:8px 0 0;font-size:var(--text-base);color:var(--color-navy);">${opts.lead}</p>` : ''}
       <p style="margin:8px 0 16px;font-size:var(--text-sm);color:var(--color-slate);"><strong>How this is worked out:</strong> ${how}</p>
       ${(opts.actions || []).length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">${opts.actions.map((a, i) => `<button type="button" class="btn btn--ghost btn--sm" data-sc-act="${i}">${_scEsc(a.label)}</button>`).join('')}</div>` : ''}
+      ${(opts.filters || []).length && rows.length ? `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">${opts.filters.map((f, i) => {
+          const vals = [...new Set(rows.flatMap(r => String(r[f] || '').split(';').map(x => x.trim()).filter(Boolean)))].sort();
+          return `<div><label for="sc-flt-${i}" style="display:block;font-size:13px;font-weight:700;color:var(--color-navy);">${_scEsc(f)}</label>
+            <select id="sc-flt-${i}" class="form-select sc-flt" data-col="${_scEsc(f)}" style="min-height:44px;width:auto;"><option value="">All</option>${vals.map(v => `<option>${_scEsc(v)}</option>`).join('')}</select></div>`; }).join('')}
+          <p id="sc-flt-count" role="status" aria-live="polite" style="margin:0 0 10px;font-size:var(--text-sm);color:var(--color-slate);">Showing ${rows.length} of ${rows.length}</p></div>` : ''}
       ${rows.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:var(--text-sm);">
         <thead><tr>${Object.keys(rows[0]).map(h => `<th scope="col" style="text-align:left;padding:6px 8px;border-bottom:2px solid var(--color-border);color:var(--color-slate);">${_scEsc(h)}</th>`).join('')}</tr></thead>
-        <tbody>${rows.map(r => `<tr>${Object.values(r).map(v => `<td style="padding:6px 8px;border-bottom:1px solid var(--color-border);vertical-align:top;">${_scEsc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+        <tbody id="sc-dlg-body">${rows.map((r, i) => `<tr data-row="${i}">${Object.values(r).map(v => `<td style="padding:6px 8px;border-bottom:1px solid var(--color-border);vertical-align:top;">${_scEsc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
       : '<p style="font-size:var(--text-sm);">No records.</p>'}
     </div></div>`;
   const close = () => { host.innerHTML = ''; document.removeEventListener('keydown', esc, true); if (_scDlgReturn && _scDlgReturn.focus) _scDlgReturn.focus(); };
   const esc = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
   document.addEventListener('keydown', esc, true);
   host.querySelectorAll('[data-sc-close]').forEach(el => el.addEventListener('click', e => { if (el.dataset.scClose === 'x' || e.target === el) close(); }));
+  host.querySelectorAll('.sc-flt').forEach(sel => sel.addEventListener('change', () => {
+    const want = [...host.querySelectorAll('.sc-flt')].map(x => ({ col: x.dataset.col, v: x.value })).filter(x => x.v);
+    let shown = 0;
+    host.querySelectorAll('#sc-dlg-body tr').forEach(tr => {
+      const r = rows[+tr.dataset.row];
+      const ok = want.every(w => String(r[w.col] || '').split(';').map(x => x.trim()).includes(w.v));
+      tr.hidden = !ok; if (ok) shown++;
+    });
+    const c = host.querySelector('#sc-flt-count'); if (c) c.textContent = `Showing ${shown} of ${rows.length}`;
+  }));
   host.querySelectorAll('[data-sc-act]').forEach(b => b.addEventListener('click', () => { const a = opts.actions[+b.dataset.scAct]; host.innerHTML = ''; document.removeEventListener('keydown', esc, true); a.run(); }));
   document.getElementById('sc-dlg').focus();
 }
@@ -124,6 +147,25 @@ function scTraining(per) {
   return acts.concat(del).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
+// Every resource created in a period: logged as resource-created (Quick
+// Capture, notes, inbox) plus DPC-created Library entries added in the
+// period that are not already the same item. The Home figure and its
+// report both use this, so they always agree.
+function scResources(per) {
+  const lib = ((window.DPC_DATA.resourceLibrary && window.DPC_DATA.resourceLibrary.entries) || []);
+  const shares = ((window.DPC_DATA.resourceLibrary && window.DPC_DATA.resourceLibrary.shares) || []);
+  const rows = _scActs().filter(a => _scIn(a.date, per) && a.activityType === 'resource-created').map(a => {
+    const sp = _scSplit(a.summary), url = a.resourceUrl || ((a.links || []).find(l => l && l.type === 'resource') || {}).url || '';
+    const entry = lib.find(e => (url && e.url === url) || (e.title && sp.title && e.title.toLowerCase() === sp.title.toLowerCase()));
+    return { date: a.date, title: sp.title, why: sp.rest, where: _scWhere(url || (entry && entry.url), entry ? shares.filter(s => s.resourceId === entry.resourceId) : []),
+      category: entry && (entry.tags || []).length ? entry.tags.join('; ') : 'Not in the Library', focus: _scFocusTitles(a) };
+  });
+  lib.filter(e => e.type === 'dpc-created' && _scIn(e.createdAt, per) && !rows.some(r => r.title.toLowerCase() === String(e.title || '').toLowerCase()))
+    .forEach(e => rows.push({ date: String(e.createdAt).slice(0, 10), title: e.title || '', why: e.description || '', where: _scWhere(e.url, shares.filter(s => s.resourceId === e.resourceId)),
+      category: (e.tags || []).length ? e.tags.join('; ') : 'No category', focus: '' }));
+  return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
 function scNumbers(p) {
   const count = per => {
     const acts = _scActs().filter(a => _scIn(a.date, per));
@@ -135,7 +177,7 @@ function scNumbers(p) {
       noCount: tr.filter(x => x.attendees == null).length,
       coaching: of('coaching', 'devobs').length,
       walks: of('learning-walk').length,
-      resources: of('resource-created').length,
+      resources: scResources(per).length,
       areas: new Set(acts.map(a => a.areaCode).filter(Boolean)).size,
       acts,
     };
@@ -617,20 +659,10 @@ function _scReport(kind, p, nums) {
       list.map(a => { const sp = _scSplit(a.summary); return { Date: _scDate(a.date), Area: a.areaCode || '', Themes: (a.lraThemeIds || []).concat(a.hyperThemes || []).map(label).join(', '), Headline: sp.title, Notes: sp.rest.slice(0, 220) }; }),
       { lead: (() => { const ar = new Set(list.map(a => a.areaCode).filter(Boolean)).size; return `<strong>${list.length} learning walk${list.length === 1 ? '' : 's'}</strong> in ${ar} area${ar === 1 ? '' : 's'}.`; })(), actions: [{ label: 'Open Learning Walk', run: () => navigateTo('learningwalk') }] });
   } else if (kind === 'resources') {
-    const lib = ((window.DPC_DATA.resourceLibrary && window.DPC_DATA.resourceLibrary.entries) || []);
-    const shares = ((window.DPC_DATA.resourceLibrary && window.DPC_DATA.resourceLibrary.shares) || []);
-    const list = acts.filter(a => a.activityType === 'resource-created').sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    const rows = list.map(a => {
-      const sp = _scSplit(a.summary), url = a.resourceUrl || ((a.links || []).find(l => l && l.type === 'resource') || {}).url || '';
-      const entry = lib.find(e => (url && e.url === url) || (e.title && sp.title && e.title.toLowerCase() === sp.title.toLowerCase()));
-      return { Date: _scDate(a.date), Resource: sp.title, 'Why it was made': sp.rest.slice(0, 260), 'Where it went': _scWhere(url || (entry && entry.url), entry ? shares.filter(s => s.resourceId === entry.resourceId) : []), Focus: _scFocusTitles(a) };
-    });
-    const extra = lib.filter(e => e.type === 'dpc-created' && _scIn(e.createdAt, p) && !rows.some(r => r.Resource.toLowerCase() === String(e.title || '').toLowerCase()))
-      .map(e => ({ Date: _scDate(e.createdAt), Resource: e.title || '', 'Why it was made': String(e.description || '').slice(0, 260), 'Where it went': _scWhere(e.url, shares.filter(s => s.resourceId === e.resourceId)), Focus: '' }));
-    const all = rows.concat(extra);
+    const all = scResources(p).map(r => ({ Date: _scDate(r.date), Resource: r.title, Category: r.category, 'Why it was made': String(r.why).slice(0, 260), 'Where it went': r.where, Focus: r.focus }));
     const sp = all.filter(r => /SharePoint/.test(r['Where it went'])).length;
-    _scOpenEvidence('Resources created: ' + p.name, 'Every resource logged as created in ' + period + ', plus resources you added to the Resource Library as DPC-created in the same period. "Why" is the note you logged with it; "Where it went" comes from its link and any shares recorded in the Library.',
-      all, { lead: `<strong>${all.length} resource${all.length === 1 ? '' : 's'} created</strong>${sp ? `, ${sp} published on SharePoint` : ''}.`,
+    _scOpenEvidence('Resources created: ' + p.name, 'Every resource logged as created in ' + period + ', plus resources you added to the Resource Library as DPC-created in the same period (the same list as the figure on Home). Category is the Library category; "Why" is the note you logged with it; "Where it went" comes from its link and any shares recorded in the Library.',
+      all, { filters: ['Category', 'Where it went'], lead: `<strong>${all.length} resource${all.length === 1 ? '' : 's'} created</strong>${sp ? `, ${sp} published on SharePoint` : ''}.`,
         actions: [{ label: 'Open the Resource Library for this term', run: () => { window._libPendingPeriod = _scPeriod; navigateTo('library'); } }] });
   } else if (kind === 'areasreached') {
     const by = {};
