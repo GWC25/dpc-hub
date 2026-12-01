@@ -1,6 +1,8 @@
 /* ================================================================
    meetingnotes.js — DPC Hub
    Meeting notes page (October 2026).
+   v1.7 · 01/12/26 · "## Plan:" blocks save a DA&I Area Action Plan to the
+   area's plans tab (dai-plans.js), and undo removes it again.
    v1.6 · 30/11/26 · imports can now create or update a Current Focus and
    add milestones to its action plan; every item shows its framework tags
    (Ofsted toolkit, Equity in Education, Digital Learning Pyramid). Every
@@ -813,7 +815,7 @@ function _mnOpTagText(o) {
     o.kind === 'milestone' ? (e.milestone.successCriteria || []).map(x => x.text).join(' ') : ''].filter(Boolean).join('\n');
 }
 function _mnTagsHtml(o, i) {
-  if (typeof ftSuggest !== 'function' || o.kind === 'update' || o.kind === 'cpd') return '';
+  if (typeof ftSuggest !== 'function' || o.kind === 'update' || o.kind === 'cpd' || o.kind === 'plan') return '';
   const current = _mnOpTags(o);
   const sug = ftSuggest(_mnOpTagText(o), { type: o.kind === 'evidence' ? o.entity.activityType : null });
   const codes = current.concat(sug.map(t => t.code).filter(c => current.indexOf(c) < 0));
@@ -838,7 +840,7 @@ function _mnGetLink(o) { return (o.entity && o.entity[_mnLinkField(o)]) || ''; }
 function _mnSafeLink(v) { return typeof niSafeLink === 'function' ? niSafeLink(v) : (/^https?:\/\/[^\s<>"]+$/i.test(String(v || '').trim()) ? String(v).trim() : (String(v || '').trim() ? undefined : null)); }
 
 function _mnExtraHtml(o, i) {
-  if (o.kind === 'update') return '';
+  if (o.kind === 'update' || o.kind === 'plan') return '';
   const link = _mnGetLink(o);
   const signoff = o.kind === 'action'
     ? `<span class="mn-signoff"><input type="checkbox" id="mn-so-${i}" data-signoff="${i}"${o.signedOff ? ' checked' : ''}><label for="mn-so-${i}">Signed off: save as done</label></span>`
@@ -943,6 +945,7 @@ function _mnFindExisting(o) {
   if (o.kind === 'note') return _mnNotes().find(n => n.importId === id) || null;
   if (o.kind === 'evidence') return _mnActivities().find(a => a.importId === id) || null;
   if (o.kind === 'cpd') return _mnCPD().find(c => c.importId === id) || null;
+  if (o.kind === 'plan') return typeof daiPlanFindImport === 'function' ? daiPlanFindImport(id) : null;
   return _mnCalendar().find(e => e.importId === id) || null;
 }
 
@@ -1043,6 +1046,12 @@ async function _mnApply(e, offlineOk) {
   chosen.forEach(o => {
     const ent = o.entity;
     if (o.kind === 'focus') return;
+    if (o.kind === 'plan') {
+      if (typeof daiPlanSaveImport !== 'function') return;
+      daiPlanSaveImport(ent);
+      undo.push({ store: 'plan', id: ent.importId, prev: o._existing });
+      return;
+    }
     if (o.kind === 'milestone') {
       const focus = _mnAllFocuses().find(f => f.focusId === ent.focusId);
       if (!focus) return;
@@ -1209,6 +1218,7 @@ async function _mnUndo() {
       if (u.prev) saveCurrentFocus(u.prev);
       else { const all = _mnAllFocuses(); const k = all.findIndex(f => f.focusId === u.id); if (k >= 0) { all.splice(k, 1); _dirty.add('data-current-focus.json'); _writeLocalSnapshot(); } }
     }
+    else if (u.store === 'plan') { if (u.prev) daiPlanSaveImport(u.prev); else daiPlanRemoveImport(u.id); }
     else if (u.store === 'afi') { const afis = window.DPC_DATA.afi.afis; const i = afis.findIndex(a => a.afiId === u.id); if (i >= 0) afis[i] = u.prev; saveAFI(u.prev); }
   });
   if (typeof forceSaveNow === 'function' && typeof UI !== 'undefined') { try { await forceSaveNow(UI); } catch (e) { /* autosave will retry */ } }

@@ -1,4 +1,5 @@
-// DPC Hub · js/dai-plans.js · v1.1 · 09/11/26 · evidence on actions, milestones and the plan (dai-evidence.js); evidence count in the overview
+// DPC Hub · js/dai-plans.js · v1.2 · 01/12/26 · plans approved from Claude notes (## Plan: blocks) save here too; shows what the team told us and named priorities
+// v1.1 · 09/11/26 · evidence on actions, milestones and the plan (dai-evidence.js); evidence count in the overview
 // v1.0 · 09/11/26 · Area Action Plans from the Heads of Area Forms export: import, area tab, college overview, status tracking
 //
 // The Area Action Plan form is completed by each Head of Area. It is
@@ -80,6 +81,24 @@ function daiPlanSave(fresh) {
 function _dplForArea(areaCode) {
   return _dplStore().plans.filter(p => p.areaCode === areaCode).sort((a, b) => (b.when || '').localeCompare(a.when || ''));
 }
+// December 2026: a plan approved from Claude notes (notes-import.js
+// "## Plan:" block). Same import replaces its earlier copy; planStatus
+// is keyed by area, so progress already recorded is kept.
+function daiPlanFindImport(importId) { return _dplStore().plans.find(p => p.importId === importId) || null; }
+function daiPlanSaveImport(plan) {
+  const store = _dplStore();
+  const i = store.plans.findIndex(p => p.importId === plan.importId);
+  const rec = { ...plan, importedAt: i >= 0 ? (store.plans[i].importedAt || nowISO()) : nowISO() };
+  rec.key = daiPlanKey(rec);
+  if (i >= 0) store.plans[i] = rec; else store.plans.push(rec);
+  if (typeof saveDAIData === 'function') saveDAIData();
+  return rec;
+}
+function daiPlanRemoveImport(importId) {
+  const store = _dplStore();
+  const i = store.plans.findIndex(p => p.importId === importId);
+  if (i >= 0) { store.plans.splice(i, 1); if (typeof saveDAIData === 'function') saveDAIData(); }
+}
 function daiPlanLatest(areaCode) { return _dplForArea(areaCode)[0] || null; }
 
 // ── Status ────────────────────────────────────────────────────
@@ -124,9 +143,9 @@ function daiPlanRenderAreaTab(panel, areaCode) {
 
   const actRows = DAI_PLAN_ACTIONS.map(a => {
     const x = p.actions.find(y => y.id === a.id) || {};
-    if (!x.where && !x.what && !x.how) return '';
+    if (!x.where && !x.what && !x.how && !x.name) return '';
     const st = _dplStatus(areaCode, 'action:' + a.id);
-    return `<tr>${_daiTd(`<strong>${_daiEsc(a.label)}</strong>`)}${_daiTd(_daiEsc(x.where), 'white-space:pre-line;')}${_daiTd(_daiEsc(x.what), 'white-space:pre-line;')}${_daiTd(_daiEsc(x.how), 'white-space:pre-line;')}
+    return `<tr>${_daiTd(`<strong>${_daiEsc(a.label)}</strong>${x.name ? `<br>${_daiEsc(x.name)}` : ''}`)}${_daiTd(_daiEsc(x.where), 'white-space:pre-line;')}${_daiTd(_daiEsc(x.what), 'white-space:pre-line;')}${_daiTd(_daiEsc(x.how), 'white-space:pre-line;')}
       ${_daiTd(_dplSelect(`dpl-a-${a.id}`, `${a.label} progress`, DAI_ACTION_STATUS, st.status || 'Not started', `data-dpl-status="action:${a.id}" data-dpl-area="${_daiEsc(areaCode)}"`))}
       ${_daiTd(typeof daiEvidenceCell === 'function' ? daiEvidenceCell(areaCode, 'action:' + a.id, a.label) : '')}</tr>`;
   }).filter(Boolean);
@@ -153,6 +172,7 @@ function daiPlanRenderAreaTab(panel, areaCode) {
       <div>${_dplH(4, 'What we already do well')}${_dplText(p.strengths)}</div>
       <div>${_dplH(4, 'Our biggest gaps')}${_dplText(p.gaps)}</div>
     </div>
+    ${p.teamSaid ? `${_dplH(4, 'What the team told us')}${_dplText(p.teamSaid)}` : ''}
     ${_dplH(4, 'Actions')}
     ${p.takingNext ? `<p style="font-size:var(--text-sm);margin-bottom:var(--space-sm);"><strong>Taking next:</strong> ${_daiEsc(p.takingNext)}</p>` : ''}
     ${actRows.length ? _daiTable(`${areaName} action plan`, ['Focus', 'Where we are now', 'What we will do', 'How we will know', 'Progress', 'Evidence'], actRows, 1040) : _dplText('', 'No actions completed on the form.')}

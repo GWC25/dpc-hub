@@ -1,6 +1,9 @@
 /* ================================================================
    notes-import.js — DPC Hub
    Notes import format v1 (October 2026).
+   v1.5 · 01/12/26 · new block: "## Plan:" carries a DA&I Area Action
+   Plan (the same fields as the Heads of Area form) into the area's
+   plans tab, so a plan written up by Claude is approved like any note.
    v1.4 · 30/11/26 · new blocks: "## Focus:" creates or updates a Current
    Focus (What, Why, How, Who, Impact, Resources), "## Milestone:" adds
    to a focus action plan, and "Tags:" sets framework tags on any block.
@@ -47,15 +50,25 @@
     // November 2026: a Current Focus, created or updated by title.
     focus:    { prefix: 'F', required: ['Key', 'What'] },
     // November 2026: a milestone in a focus action plan.
-    milestone:{ prefix: 'P', required: ['Key', 'Focus'] }
+    milestone:{ prefix: 'P', required: ['Key', 'Focus'] },
+    // December 2026: a DA&I Area Action Plan for one area.
+    plan:     { prefix: 'L', required: ['Key', 'Area'] }
   };
+  // Area Action Plan fields (plan blocks only). The four actions match
+  // DAI_PLAN_ACTIONS in dai-plans.js; M1 to M3 are the milestones.
+  var NI_PLAN_ACTS = [['Checker', 'checker'], ['Reader', 'immersive'], ['P1', 'p1'], ['P2', 'p2']];
+  var NI_PLAN_FIELDS = ['Hoa', 'Lead', 'Position', 'Strengths', 'Gaps', 'Next', 'Team', 'Fixed', 'Blockers', 'Support', 'Qip', 'P1Name', 'P2Name']
+    .concat([].concat.apply([], NI_PLAN_ACTS.map(function (a) { return [a[0] + 'Now', a[0] + 'Do', a[0] + 'Know']; })))
+    .concat([].concat.apply([], [1, 2, 3].map(function (n) { return ['M' + n + 'When', 'M' + n + 'True', 'M' + n + 'Evidence']; })));
   var NI_FIELDS = ['Key','Date','Due','Time','Type','With','Owner','Area','Focus','Loop',
     'Meeting','Project','Status','Kind','Repeats','Movement','Attended','Task','Do','Check','Link','Notes','Detail','Text','Summary','Steps',
-    'Tags','What','Why','How','Who','Impact','Resources','Criteria'];
-  var NI_LONG = ['Notes','Text','Summary','Detail','Steps','What','Why','How','Who','Impact','Resources','Criteria'];
+    'Tags','What','Why','How','Who','Impact','Resources','Criteria'].concat(NI_PLAN_FIELDS);
+  var NI_LONG = ['Notes','Text','Summary','Detail','Steps','What','Why','How','Who','Impact','Resources','Criteria']
+    .concat(NI_PLAN_FIELDS.filter(function (f) { return ['Hoa', 'Lead', 'Qip', 'P1Name', 'P2Name'].indexOf(f) < 0 && !/When$/.test(f); }));
   // Fields that only mean something in one kind of block. Elsewhere a
   // line such as "Why: ..." stays part of the text it is in.
   var NI_ONLY = { What: 'focus', Why: 'focus', How: 'focus', Who: 'focus', Impact: 'focus', Resources: 'focus', Criteria: 'milestone' };
+  NI_PLAN_FIELDS.forEach(function (f) { NI_ONLY[f] = 'plan'; });
   var NI_FOCUS_TYPES = ['theme','area','person','action'];
   var NI_FOCUS_STATUS = ['active','paused','complete'];
   var NI_MS_STATES = { 'not started': 'not-started', 'not-started': 'not-started', 'in progress': 'in-progress', 'in-progress': 'in-progress',
@@ -89,6 +102,8 @@
     'Case Studies','Case Study','Careers Impact','Impact Report','Future Skills','Skills Framework','Skills England','Jisc Discovery','Discovery Tool',
     'Skills Assessment','Digital Skills','National Curriculum','Ofsted Achievement','Achievement Area','Social Action','Brighter Futures','Creating Brighter',
     'Further Education','Inspection Toolkit','Learning Pyramid','Digital Learning',
+    // 01/12/26: course and subject names in area action plans.
+    'Social Sciences','Applied Statistics','Project Management','Website Development','Professional Development','Internet Of','Packet Tracer','Live Captions',
     'Inclusion Day','Accessibility Confidence','Confidence Check','Super Six','Accessibility And'];
 
   function _isNone(v) { return v == null || /^\s*(none|n\/a|-)?\s*$/i.test(String(v)); }
@@ -176,7 +191,7 @@
         else if (t) out.warnings.push({ line: ln, msg: 'Text outside any block ignored.' });
         continue;
       }
-      var fm = t.match(/^([A-Za-z]+)\s*:\s*(.*)$/);
+      var fm = t.match(/^([A-Za-z][A-Za-z0-9]*)\s*:\s*(.*)$/);
       var fieldName = fm && NI_FIELDS.filter(function (f) { return f.toLowerCase() === fm[1].toLowerCase(); })[0];
       if (fieldName && NI_ONLY[fieldName] && NI_ONLY[fieldName] !== cur.kind) fieldName = null;
       // Inside a long text field, "Date: moved" is text unless that
@@ -216,7 +231,7 @@
     out.checks.forEach(function (q) {
       var terms = [], m, re = /[“"']([^”"']{2,40})[”"']/g;
       while ((m = re.exec(q))) terms.push(m[1].replace(/[.\s]+$/, '').toLowerCase());
-      var keys = (q.match(/\b[AMNEDUCFPamneducfp]\d{1,2}\b/g) || []).map(function (k) { return k.toUpperCase(); });
+      var keys = (q.match(/\b[AMNEDUCFPLamneducfpl]\d{1,2}\b/g) || []).map(function (k) { return k.toUpperCase(); });
       var hits = out.items.filter(function (it) {
         if (keys.indexOf((it.f.Key || '').toUpperCase()) >= 0) return true;
         var hay = (it.title + ' ' + Object.keys(it.f).map(function (k) { return it.f[k]; }).join(' '))
@@ -269,6 +284,9 @@
         _resources(f.Resources).forEach(function (r) { if (!r.url) e('Resource "' + r.title + '" needs a web address after a | sign.'); });
         var same = _focusByTitle(it.title, ctx, true);
         if (same) it.updatesFocus = same;
+      }
+      if (it.kind === 'plan') {
+        if (!NI_PLAN_FIELDS.some(function (k) { return !_isNone(f[k]); })) e('Plan "' + it.title + '" has no plan fields filled in.');
       }
       if (it.kind === 'milestone' && !_isNone(f.Status) && !NI_MS_STATES[f.Status.toLowerCase()]) e('Milestone status "' + f.Status + '" not recognised. Use not started, in progress, at risk, complete or dropped.');
       if (!_isNone(f.Tags)) {
@@ -358,7 +376,7 @@
     return { codes: [], source: 'none' };
   }
 
-  function _kindLabel(k) { return { meeting: 'Meeting', action: 'Action', note: 'Note', evidence: 'Evidence', date: 'Date', update: 'Update', cpd: 'CPD', focus: 'Focus', milestone: 'Milestone' }[k] || k; }
+  function _kindLabel(k) { return { meeting: 'Meeting', action: 'Action', note: 'Note', evidence: 'Evidence', date: 'Date', update: 'Update', cpd: 'CPD', focus: 'Focus', milestone: 'Milestone', plan: 'Plan' }[k] || k; }
 
   // "- Book the room" lines -> subtasks.
   function _steps(v, id) {
@@ -535,6 +553,9 @@
           successCriteria: _lines(f.Criteria).map(item), tasks: _lines(f.Steps).map(item), resources: [], notes: f.Detail || '',
           frameworkTags: tg.codes, importId: importId(f.Key) }, importId: importId(f.Key) };
         if (op.entity.milestone.dueDate) op.entity.date = op.entity.milestone.dueDate;
+      } else if (it.kind === 'plan') {
+        op.dest = 'Area action plan · ' + area(f.Area);
+        op.entity = _planEntity(it, f, cap, area(f.Area), importId(f.Key));
       } else if (it.kind === 'cpd') {
         op.dest = 'My CPD';
         op.entity = { id: id(), title: it.title, date: _parseDate(f.Date) || cap || null,
@@ -557,6 +578,32 @@
       }
     });
     return ops;
+  }
+
+  // Same shape as daiPlanParse (dai-plans.js) gives a Forms row, so the
+  // area plans tab shows it the same way.
+  function _planEntity(it, f, cap, areaCode, impId) {
+    var v = function (k) { return _isNone(f[k]) ? '' : String(f[k]).trim(); };
+    var fixed = _lines(f.Fixed).map(function (line) {
+      var bits = line.split(/\s*[,;]\s*|\s+[–-]\s+/);
+      return bits.length >= 3 ? { initials: bits[0], resource: bits[1], fix: bits.slice(2).join(', '), line: line } : { initials: '', resource: '', fix: '', line: line };
+    });
+    return {
+      source: 'notes-import', fileName: 'From Claude', formId: impId, when: cap ? cap + 'T09:00:00' : null,
+      email: '', name: v('Hoa'), title: it.title, areaRaw: areaCode, areaCode: areaCode,
+      hoaInitials: v('Hoa'), dlInitials: v('Lead'), dateCompleted: _parseDate(f.Date) || '',
+      position: v('Position'), strengths: v('Strengths'), gaps: v('Gaps'), takingNext: v('Next'), teamSaid: v('Team'),
+      actions: NI_PLAN_ACTS.map(function (a) {
+        var x = { id: a[1], where: v(a[0] + 'Now'), what: v(a[0] + 'Do'), how: v(a[0] + 'Know') };
+        if (v(a[0] + 'Name')) x.name = v(a[0] + 'Name');
+        return x;
+      }),
+      milestones: [1, 2, 3].map(function (n) {
+        var raw = v('M' + n + 'When'), iso = _parseDate(raw);
+        return { n: n, date: iso || '', dateText: iso ? '' : raw, willBeTrue: v('M' + n + 'True'), evidence: v('M' + n + 'Evidence') };
+      }),
+      fixed: fixed, blockers: v('Blockers'), support: v('Support'), qip: v('Qip'), importId: impId
+    };
   }
 
   var api = { NI_HEADER: NI_HEADER, niParse: niParse, niBuild: niBuild, niParseDate: _parseDate, NI_EVIDENCE_TYPES: NI_EVIDENCE_TYPES, niInitialiseNames: niInitialiseNames, niSafeLink: _link, NI_KINDS: NI_KINDS };
