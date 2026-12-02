@@ -1,4 +1,5 @@
-// DPC Hub · js/dai-staff-report.js · v1.0 · 02/12/26 · Word reports for one member of staff or a whole team
+// DPC Hub · js/dai-staff-report.js · v1.1 · 02/12/26 · with an area or Head of Area chosen, the list adds staff in those areas with no DA&I response yet (not trained), ticked by default
+// v1.0 · 02/12/26 · Word reports for one member of staff or a whole team
 //
 // From DA&I progress > By person: the people shown (after the filters,
 // including a Head of Area with all their areas) are listed with a tick
@@ -60,6 +61,7 @@ function _dsrPerson(staffId) {
     support: typeof daiSupportForStaff === 'function' ? daiSupportForStaff(staffId) : [],
     evidence,
     plan: s.areaCode && typeof daiPlanLatest === 'function' ? daiPlanLatest(s.areaCode) : null,
+    none: !reg && !refl,
   };
 }
 
@@ -90,6 +92,9 @@ function _dsrPersonBlocks(docx, d, opts) {
   if (d.hc) out.push(P(d.hc));
 
   out.push(_dsrH2(docx, 'Confidence'));
+  if (d.none) {
+    out.push(P('Not trained yet. There is no registration for the Digital Accessibility and Inclusion training and no "How\'s it going" response for this person in the Hub.'));
+  } else {
   out.push(_dsrLabelled(docx, 'Overall confidence at registration', `${_dsrWord(d.before)}${d.reg && d.reg.when ? ` (${_daiFmtDate(d.reg.when)})` : ''}.`));
   out.push(_dsrLabelled(docx, 'Element confidence, "How\'s it going"', `${d.after == null ? (d.refl ? 'no ratings given' : 'no response yet') : `${_daiFmt(d.after)} of 5 on average`}${d.refl && d.refl.when ? ` (${_daiFmtDate(d.refl.when)})` : ''}.`));
   if (d.refl && Object.keys(d.els).length) {
@@ -97,6 +102,8 @@ function _dsrPersonBlocks(docx, d, opts) {
       DAI_ELEMENTS.map(e => [e.label, d.els[e.id] == null ? 'Not rated' : `${d.els[e.id]} of 5`, d.els[e.id] == null ? '' : DAI_SCALE_WORDS[d.els[e.id]]]), [4200, 1600, 3200]));
   }
 
+  }
+  if (!d.none) {
   out.push(_dsrH2(docx, 'Recommended support'));
   if (d.support.length) out.push(...B(d.support.map(n => `${DSU_FORMATS[n.format]} on ${n.themeLabel} (${n.band.toLowerCase()} urgency; ${n.why})`)));
   else out.push(P('No support recommended from their ratings.'));
@@ -106,6 +113,7 @@ function _dsrPersonBlocks(docx, d, opts) {
     if (d.refl.supportDetail) out.push(_dsrLabelled(docx, 'What for', d.refl.supportDetail));
   }
 
+  }
   if (d.refl && (d.refl.takeaway || d.refl.tried || d.refl.why)) {
     out.push(_dsrH2(docx, 'Their reflections'));
     if (d.refl.takeaway) out.push(_dsrLabelled(docx, 'Took away', d.refl.takeaway));
@@ -159,10 +167,10 @@ function daiStaffReportTeam(staffIds, label) {
   const title = `Digital Accessibility and Inclusion: team report${label ? ` for ${label}` : ''}`;
   const children = [
     _repDocTitle(docx, _dsrClean(title)),
-    _repDocPara(docx, `Prepared ${_daiFmtDate(todayISO())}. ${people.length} member${people.length === 1 ? '' : 's'} of staff, each on their own page after this summary.`, { italics: true, spacing: { after: 200 } }),
+    _repDocPara(docx, `Prepared ${_daiFmtDate(todayISO())}. ${people.length} member${people.length === 1 ? '' : 's'} of staff, each on their own page after this summary. ${people.filter(d => !d.none).length} trained or responded; ${people.filter(d => d.none).length} not trained yet.`, { italics: true, spacing: { after: 200 } }),
     _repDocSectionHeading(docx, 'Summary'),
     _repDocTable(docx, ['Name', 'Area', 'Overall at registration', 'Element average', 'Recommended support'],
-      people.map(d => [_dsrClean(d.s.name), d.s.areaCode || '', d.before == null ? 'Not given' : `${d.before} of 5`, d.after == null ? (d.refl ? 'No ratings' : 'No response') : `${_daiFmt(d.after)} of 5`,
+      people.map(d => [_dsrClean(d.s.name), d.s.areaCode || '', d.none ? 'Not trained yet' : d.before == null ? 'Not given' : `${d.before} of 5`, d.after == null ? (d.refl ? 'No ratings' : 'No response') : `${_daiFmt(d.after)} of 5`,
         d.support.length ? d.support.map(n => `${DSU_FORMATS[n.format]} on ${n.themeLabel}`).join('; ') : 'None']), [2200, 1000, 1500, 1500, 2800]),
   ];
   // Area plans once each, in the summary, not repeated per person.
@@ -181,13 +189,31 @@ function daiStaffReportButtonHTML(staffId) {
 }
 
 // people: the filtered list shown on the By person tab.
+// Staff in the chosen areas with no DA&I response at all (not trained yet).
+// Only when an area or Head of Area is chosen, and not while filtering by
+// element or confidence, which they have no scores for.
+function _dsrUntrained(people) {
+  const f = typeof _ddFilter !== 'undefined' ? _ddFilter : {};
+  if (!f.area || f.element || f.conf) return [];
+  const have = new Set(people.map(p => p.staffId));
+  const q = String(f.q || '').trim().toLowerCase();
+  return _daiStaffList().filter(s => !have.has(s.staffId) && _ddAreaMatch(s.areaCode || '', f.area)
+    && !(s.tracker && s.tracker.onLatest === false)
+    && (!q || String(s.name || '').toLowerCase().includes(q))
+    && (!f.campus || (typeof _ddCampus === 'function' && _ddCampus({ staffId: s.staffId, areaCode: s.areaCode }) === f.campus)))
+    .map(s => ({ staffId: s.staffId, name: s.name || 'Unknown', areaCode: s.areaCode || '', untrained: true }));
+}
+
 function daiStaffReportPanelHTML(people) {
+  const extra = _dsrUntrained(people);
+  people = people.concat(extra);
   const list = people.slice().sort((a, b) => (a.areaCode || '').localeCompare(b.areaCode || '') || a.name.localeCompare(b.name));
   const on = list.filter(p => !_dsrOff.has(p.staffId)).length;
   const label = typeof daiDashAreaLabel === 'function' ? daiDashAreaLabel() : '';
   return `<details id="dsr-panel" style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-md);margin-bottom:var(--space-lg);background:var(--color-white);"${_dsrOpen ? ' open' : ''}>
     <summary style="cursor:pointer;font-size:var(--text-base);font-weight:var(--font-bold);color:var(--color-navy);min-height:24px;">Staff reports (Word)</summary>
     <p style="font-size:var(--text-sm);color:var(--color-slate);margin:var(--space-sm) 0;max-width:75ch;">Each report has the person's development priorities, Health Check baseline, confidence, recommended support, the support they asked for, their reflections, evidence and their area's Action Plan. Use the filters above to choose a team or a Head of Area, then untick anyone to leave out.</p>
+    <p style="font-size:var(--text-sm);color:var(--color-slate);margin:0 0 var(--space-sm);max-width:75ch;">${_ddFilterHas('area') ? (extra.length ? `Includes ${extra.length} ${extra.length === 1 ? 'person' : 'people'} in ${extra.length === 1 ? 'this team' : 'these areas'} not trained yet (no DA&amp;I response), marked below.` : 'Everyone in these areas has a DA&amp;I response.') : 'Choose an area or Head of Area to add the staff there who are not trained yet.'}${extra.length === 0 && (_ddFilterHas('element') || _ddFilterHas('conf')) ? ' Staff not trained yet are left out while filtering by element or confidence.' : ''}</p>
     ${list.length ? `
     <fieldset style="border:none;padding:0;margin:0;">
       <legend style="font-size:var(--text-sm);font-weight:var(--font-bold);color:var(--color-navy);margin-bottom:var(--space-xs);">People in the team report${label ? `: ${_daiEsc(label)}` : ''}</legend>
@@ -199,7 +225,7 @@ function daiStaffReportPanelHTML(people) {
         ${list.map(p => `<li style="display:flex;align-items:center;justify-content:space-between;gap:var(--space-sm);padding:var(--space-xs) 0;border-bottom:1px solid var(--color-border);font-size:var(--text-sm);">
           <label style="display:flex;align-items:center;gap:var(--space-sm);min-height:32px;cursor:pointer;">
             <input type="checkbox" data-dsr-tick="${_daiEsc(p.staffId)}"${_dsrOff.has(p.staffId) ? '' : ' checked'} style="width:20px;height:20px;">
-            <span>${_daiEsc(p.name)} <span style="color:var(--color-muted);">${_daiEsc(p.areaCode || 'No area')}</span></span></label>
+            <span>${_daiEsc(p.name)} <span style="color:var(--color-muted);">${_daiEsc(p.areaCode || 'No area')}</span>${p.untrained ? ' <span style="color:var(--color-red);font-weight:bold;">Not trained yet</span>' : ''}</span></label>
           <button type="button" class="btn btn--ghost btn--sm" data-dsr-one="${_daiEsc(p.staffId)}" aria-label="Download report for ${_daiEsc(p.name)}">Report</button>
         </li>`).join('')}
       </ul>
@@ -210,6 +236,7 @@ function daiStaffReportPanelHTML(people) {
   </details>`;
 }
 let _dsrOpen = false;
+function _ddFilterHas(k) { return typeof _ddFilter !== 'undefined' && !!_ddFilter[k]; }
 
 function _dsrSay(staffId, text) {
   const el = staffId ? document.querySelector(`[data-dsr-msg="${CSS.escape(staffId)}"]`) : null;
