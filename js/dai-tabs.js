@@ -194,7 +194,7 @@ function daiAreaTabHTML(d, areaNeedsHTML) {
   ];
   // One area chosen in the filter: that area's element report.
   let report = '';
-  if (_ddFilter.area) {
+  if (_ddFilter.area && !_ddFilter.area.includes(':')) {
     const ps = byArea.get(_ddFilter.area) || [];
     const els = _dtbElStats(ps);
     report = _dtbH(`${_daiEsc(_ddFilter.area)} ${_daiEsc(_daiAreaName(_ddFilter.area))}: confidence by element`)

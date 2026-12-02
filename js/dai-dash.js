@@ -1,4 +1,5 @@
-// DPC Hub · js/dai-dash.js · v1.1 · 12/11/26 · coaching can be based on the combined average or one element, each with its own threshold
+// DPC Hub · js/dai-dash.js · v1.2 · 02/12/26 · Area filter also offers each Head of Area with all their areas; Word reports for the people shown on the By person tab
+// v1.1 · 12/11/26 · coaching can be based on the combined average or one element, each with its own threshold
 // v1.0 · 12/11/26 · DA&I dashboard framework (filter bar, clickable tiles with detail panels) and the By person tab
 //
 // Framework, reused by every DA&I tab:
@@ -47,13 +48,25 @@ function _ddScore(p) {
 function daiDashFiltered(people) {
   const f = _ddFilter, q = f.q.trim().toLowerCase(), max = parseFloat(f.conf);
   return people.filter(p => {
-    if (f.area && (p.areaCode || '') !== f.area) return false;
+    if (f.area && !_ddAreaMatch(p.areaCode || '', f.area)) return false;
     if (f.campus && _ddCampus(p) !== f.campus) return false;
     if (f.element && (!p.elements || p.elements[f.element] == null)) return false;
     if (max) { const s = _ddScore(p); if (s == null || s >= max) return false; }
     if (q && !String(p.name || '').toLowerCase().includes(q)) return false;
     return true;
   });
+}
+function _ddAreaMatch(code, v) {
+  if (!v.startsWith('hoa:') && !v.startsWith('area:')) return code === v;
+  const g = typeof daiHoaGroups === 'function' ? daiHoaGroups().find(x => x.key === v) : null;
+  return !!g && g.areas.some(a => a.areaCode === code);
+}
+// What the area filter is set to, in words (for report titles).
+function daiDashAreaLabel() {
+  const v = _ddFilter.area;
+  if (!v) return '';
+  const g = v.includes(':') && typeof daiHoaGroups === 'function' ? daiHoaGroups().find(x => x.key === v) : null;
+  return g ? daiHoaLabel(g) : `${v}, ${_daiAreaName(v)}`;
 }
 function _ddActive() { const f = _ddFilter; return !!(f.area || f.campus || f.element || f.conf || f.q.trim()); }
 
@@ -64,7 +77,14 @@ function daiDashFilterHTML(people) {
   const sel = (id, label, key, opts) => `<div class="form-group" style="margin:0;"><label class="form-label" for="${id}">${label}</label>
     <select id="${id}" class="form-select" data-dd-filter="${key}" style="min-height:40px;">${opts.map(([v, t]) => `<option value="${_daiEsc(v)}"${v === f[key] ? ' selected' : ''}>${_daiEsc(t)}</option>`).join('')}</select></div>`;
   return `<div role="search" aria-label="Filter the DA&amp;I views" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:var(--space-md);align-items:end;border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-md);margin-bottom:var(--space-lg);background:var(--color-light);">
-    ${sel('dd-f-area', 'Area', 'area', [['', 'All areas'], ...areas.map(a => [a, `${a}, ${_daiAreaName(a)}`])])}
+    ${(() => {
+      const groups = typeof daiHoaGroups === 'function' ? daiHoaGroups().filter(g => g.hoa && g.areas.length > 1) : [];
+      const opt = ([v, t]) => `<option value="${_daiEsc(v)}"${v === f.area ? ' selected' : ''}>${_daiEsc(t)}</option>`;
+      return `<div class="form-group" style="margin:0;"><label class="form-label" for="dd-f-area">Area or Head of Area</label>
+        <select id="dd-f-area" class="form-select" data-dd-filter="area" style="min-height:40px;">${opt(['', 'All areas'])}
+          ${groups.length ? `<optgroup label="Heads of Area with more than one area">${groups.map(g => opt([g.key, daiHoaLabel(g)])).join('')}</optgroup>` : ''}
+          <optgroup label="Single areas">${areas.map(a => opt([a, `${a}, ${_daiAreaName(a)}`])).join('')}</optgroup></select></div>`;
+    })()}
     ${sel('dd-f-campus', 'Campus', 'campus', [['', 'All campuses'], ...campuses.map(c => [c, c])])}
     ${sel('dd-f-element', 'Element', 'element', [['', 'All elements'], ...DAI_ELEMENTS.map(e => [e.id, e.label])])}
     ${sel('dd-f-conf', f.element ? 'Confidence on that element' : 'Element confidence', 'conf', DAI_DASH_CONF)}
@@ -193,5 +213,7 @@ function daiPersonTabHTML(d) {
 
   return daiDashFilterHTML(all)
     + `<p role="status" aria-live="polite" style="font-size:var(--text-sm);color:var(--color-slate);margin-bottom:var(--space-sm);">${_ddActive() ? `Showing ${P.length} of ${all.length} people.` : `${all.length} people.`}</p>`
-    + daiDashTilesHTML('people', tiles) + needsHTML;
+    + daiDashTilesHTML('people', tiles)
+    + (typeof daiStaffReportPanelHTML === 'function' ? daiStaffReportPanelHTML(P) : '')
+    + needsHTML;
 }

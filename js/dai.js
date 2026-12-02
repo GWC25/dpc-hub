@@ -1,4 +1,5 @@
-// DPC Hub · js/dai.js · v2.6 · 12/11/26 · By resource type, By theme and By area rebuilt on the dashboard framework (dai-tabs.js)
+// DPC Hub · js/dai.js · v2.7 · 02/12/26 · area codes found with course numbers attached (EEY300) and several per answer (CON / BUI / EMV300); Heads of Area group their areas; staff reports wired on the By person tab
+// v2.6 · 12/11/26 · By resource type, By theme and By area rebuilt on the dashboard framework (dai-tabs.js)
 // v2.5 · 12/11/26 · By person tab rebuilt on the dashboard framework (dai-dash.js); coaching threshold is a setting
 // v2.4 · 12/11/26 · scan reports every file it could not use and why; .xlsm/.xls read; repair no longer links by surname alone; name check re-homes mislinked responses; registered tile split by register
 // v2.3 · 12/11/26 · "anonymous" Forms emails treated as no email (was merging people), one-off repair of stored data; both surveys shown as baselines, no before/after change
@@ -273,9 +274,39 @@ function _daiAreaExact(raw) {
   if (byCode) return byCode.areaCode;
   const byName = areas.find(a => _daiNorm(a.areaName) === n);
   if (byName) return byName.areaCode;
-  const codes = [...new Set((String(raw).match(/\b[A-Z]{3}\b/g) || []))].filter(c => areas.some(a => a.areaCode === c));
-  return codes.length === 1 ? codes[0] : null;
+  const codes = daiAreaCodesIn(raw);
+  return codes.length ? codes[0] : null;
 }
+
+// December 2026: every live area code named in a form answer, in order.
+// "EEY300" and "GMA100" count (course numbers attached), "AMTEC" counts as
+// AMT, and "CON / BUI / EMV300 / SMX (CON100)" gives CON, BUI and EMV.
+// Only capitalised words are read, so ordinary words never match a code.
+function daiAreaCodesIn(raw) {
+  const codes = _daiAreaList().map(a => a.areaCode).filter(Boolean).sort((a, b) => b.length - a.length);
+  const out = [];
+  (String(raw == null ? '' : raw).match(/\b[A-Z]{2,}\d*\b/g) || []).forEach(tok => {
+    const letters = tok.replace(/\d+$/, '');
+    const c = codes.find(x => x === letters) || (letters.length >= 4 ? codes.find(x => x.length >= 3 && letters.startsWith(x)) : null);
+    if (c && !out.includes(c)) out.push(c);
+  });
+  return out;
+}
+
+// Heads of Area and the areas they lead, from each area's Head of Area
+// field. A head of faculty with several areas is one group.
+function daiHoaGroups() {
+  const groups = new Map();
+  _daiAreaList().slice().sort((a, b) => a.areaCode.localeCompare(b.areaCode)).forEach(a => {
+    const name = String(a.hoaName || '').trim();
+    const k = name ? 'hoa:' + _daiNameKey(name) : 'area:' + a.areaCode;
+    if (!groups.has(k)) groups.set(k, { key: k, hoa: name, areas: [] });
+    groups.get(k).areas.push(a);
+  });
+  return [...groups.values()].sort((x, y) => (x.hoa ? 0 : 1) - (y.hoa ? 0 : 1) || (x.hoa || x.areas[0].areaCode).localeCompare(y.hoa || y.areas[0].areaCode));
+}
+function daiHoaGroupFor(areaCode) { return daiHoaGroups().find(g => g.areas.some(a => a.areaCode === areaCode)) || null; }
+function daiHoaLabel(g) { return `${g.hoa || 'No Head of Area set'}: ${g.areas.map(a => a.areaCode).join(', ')}`; }
 function _daiAreaGuess(raw) {
   const n = _daiNorm(raw);
   const areas = _daiAreaList();
@@ -953,6 +984,7 @@ function _daiRenderBody() {
   if (typeof daiAttendanceWire === 'function') daiAttendanceWire(body);
   if (typeof daiDashWire === 'function') daiDashWire(body);
   if (typeof daiTabsWire === 'function') daiTabsWire(body);
+  if (typeof daiStaffReportWire === 'function') daiStaffReportWire(body);
   if (typeof daiActionWireFilters === 'function') daiActionWireFilters(body);
 }
 
@@ -1028,6 +1060,7 @@ function daiRenderStaffCard(staffId) {
 
   return `<section aria-labelledby="dai-card-h-${_daiEsc(staffId)}" style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-lg);margin-bottom:var(--space-lg);">
     <h3 id="dai-card-h-${_daiEsc(staffId)}" style="font-size:var(--text-base);font-weight:var(--font-bold);color:var(--color-navy);margin-bottom:var(--space-sm);">Digital Accessibility and Inclusion</h3>
+    ${typeof daiStaffReportButtonHTML === 'function' ? daiStaffReportButtonHTML(staffId) : ''}
     <p style="font-size:var(--text-sm);color:var(--color-slate);">
       Overall confidence at registration: <strong>${before == null ? 'not given' : word(before)}</strong>${reg && reg.when ? ` (${reg.session === 'catch-up' ? 'online catch-up, ' : reg.session === 'manual' ? _daiEsc(reg.sessionLabel || 'recorded by hand') + ', ' : ''}${_daiFmtDate(reg.when)})` : ''}.${reg && reg.broughtResource ? ` Brought a resource to fix: ${_daiEsc(reg.broughtResource)}.` : ''}
       Element confidence ("How's it going"): <strong>${after == null ? (refl ? 'no ratings' : 'no response yet') : `${_daiFmt(after)} of 5 average`}</strong>${refl && refl.when ? ` (${_daiFmtDate(refl.when)})` : ''}.

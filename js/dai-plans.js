@@ -1,4 +1,5 @@
-// DPC Hub · js/dai-plans.js · v1.2 · 01/12/26 · plans approved from Claude notes (## Plan: blocks) save here too; shows what the team told us and named priorities
+// DPC Hub · js/dai-plans.js · v1.3 · 02/12/26 · a plan naming several areas shows on each of them; overview grouped by Head of Area, counting plans, Heads of Area and areas separately; unmatched plans listed
+// v1.2 · 01/12/26 · plans approved from Claude notes (## Plan: blocks) save here too; shows what the team told us and named priorities
 // v1.1 · 09/11/26 · evidence on actions, milestones and the plan (dai-evidence.js); evidence count in the overview
 // v1.0 · 09/11/26 · Area Action Plans from the Heads of Area Forms export: import, area tab, college overview, status tracking
 //
@@ -78,8 +79,16 @@ function daiPlanSave(fresh) {
   return fresh.length;
 }
 
+// Every area a plan covers: the area it was matched to on import, plus
+// any other area code named in the "Curriculum area and code" answer.
+function daiPlanAreas(p) {
+  if (Array.isArray(p.areaCodes) && p.areaCodes.length) return p.areaCodes;
+  const out = p.areaCode ? [p.areaCode] : [];
+  (typeof daiAreaCodesIn === 'function' ? daiAreaCodesIn(p.areaRaw) : []).forEach(c => { if (!out.includes(c)) out.push(c); });
+  return out;
+}
 function _dplForArea(areaCode) {
-  return _dplStore().plans.filter(p => p.areaCode === areaCode).sort((a, b) => (b.when || '').localeCompare(a.when || ''));
+  return _dplStore().plans.filter(p => daiPlanAreas(p).includes(areaCode)).sort((a, b) => (b.when || '').localeCompare(a.when || ''));
 }
 // December 2026: a plan approved from Claude notes (notes-import.js
 // "## Plan:" block). Same import replaces its earlier copy; planStatus
@@ -217,8 +226,16 @@ function daiPlansOverviewHTML() {
   const areas = _daiAreaList().slice().sort((a, b) => a.areaName.localeCompare(b.areaName));
   const rows = areas.map(a => ({ a, p: daiPlanLatest(a.areaCode) }));
   const got = rows.filter(x => x.p);
-  const qipYes = got.filter(x => /^\s*yes/i.test(x.p.qip || '')).length;
-  const fixedTotal = got.reduce((n, x) => n + x.p.fixed.length, 0);
+  const allPlans = _dplStore().plans;
+  const live = new Set(areas.map(a => a.areaCode));
+  const unmatched = allPlans.filter(p => !daiPlanAreas(p).some(c => live.has(c)));
+  // Distinct plans that are the latest for at least one area.
+  const latestPlans = [...new Set(got.map(x => x.p))];
+  const groups = typeof daiHoaGroups === 'function' ? daiHoaGroups() : areas.map(a => ({ key: a.areaCode, hoa: a.hoaName || '', areas: [a] }));
+  const hoaGroups = groups.filter(g => g.hoa);
+  const hoaIn = hoaGroups.filter(g => g.areas.some(a => daiPlanLatest(a.areaCode)));
+  const qipYes = latestPlans.filter(p => /^\s*yes/i.test(p.qip || '')).length;
+  const fixedTotal = latestPlans.reduce((n, p) => n + p.fixed.length, 0);
   const upcoming = [], concerns = [];
   got.forEach(({ a, p }) => p.milestones.forEach(m => {
     const state = _dplMilestoneState(a.areaCode, m);
@@ -228,27 +245,39 @@ function daiPlansOverviewHTML() {
   }));
 
   const kpis = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--space-md);margin-bottom:var(--space-xl);">
-    ${_daiKPI(`${got.length} of ${areas.length}`, 'Plans submitted', 'Latest version per area')}
+    ${_daiKPI(allPlans.length, 'Plans in the Hub', `${allPlans.length - latestPlans.length - unmatched.length > 0 ? `${allPlans.length - latestPlans.length - unmatched.length} earlier or duplicate version${allPlans.length - latestPlans.length - unmatched.length === 1 ? '' : 's'}` : 'Every plan is the latest for its areas'}${unmatched.length ? `; ${unmatched.length} not matched to an area` : ''}`)}
+    ${_daiKPI(`${hoaIn.length} of ${hoaGroups.length}`, 'Heads of Area with a plan', 'From the Head of Area on each area')}
+    ${_daiKPI(`${got.length} of ${areas.length}`, 'Areas covered', 'A plan can cover several areas')}
     ${_daiKPI(qipYes, 'In the QIP and shared', 'Answered yes on the form')}
     ${_daiKPI(fixedTotal, 'Resources fixed', 'Listed by teams on their plans')}
-    ${_daiKPI(upcoming.length, 'Milestones in the next 14 days', '')}
-    ${_daiKPI(concerns.length, 'Milestones needing attention', 'At risk, missed, or past date with no status')}
+    ${_daiKPI(concerns.length, 'Milestones needing attention', `At risk, missed, or past date with no status; ${upcoming.length} due in 14 days`)}
   </div>`;
 
+  const codeBtn = (a, has) => `<button type="button" data-dpl-open="${_daiEsc(a.areaCode)}" aria-label="${_daiEsc(a.areaCode)} ${_daiEsc(a.areaName)}, ${has ? 'plan in' : 'no plan yet'}" style="background:none;border:none;padding:0;color:var(--color-teal);text-decoration:underline;cursor:pointer;font:inherit;min-height:24px;text-align:left;"><strong>${_daiEsc(a.areaCode)}</strong></button>${has ? '' : ' <span style="color:var(--color-red);">(no plan)</span>'}`;
   const areaBtn = (a) => `<button type="button" data-dpl-open="${_daiEsc(a.areaCode)}" style="background:none;border:none;padding:0;color:var(--color-teal);text-decoration:underline;cursor:pointer;font:inherit;min-height:24px;text-align:left;"><strong>${_daiEsc(a.areaCode)}</strong> ${_daiEsc(a.areaName)}</button>`;
   const next = p => {
     const m = p.milestones.filter(x => x.date && _dplDaysTo(x.date) >= 0).sort((x, y) => x.date.localeCompare(y.date))[0];
-    return m ? `${_daiFmtDate(m.date)}: ${_daiEsc(m.willBeTrue).slice(0, 80)}` : '–';
+    if (m) return `${_daiFmtDate(m.date)}: ${_daiEsc(m.willBeTrue).slice(0, 80)}`;
+    const t = p.milestones.find(x => x.dateText && x.willBeTrue);
+    return t ? `${_daiEsc(t.dateText)}: ${_daiEsc(t.willBeTrue).slice(0, 80)}` : '–';
   };
   const evCount = code => typeof daiEvidenceFor === 'function' ? daiEvidenceFor(code).length : 0;
-  const tRows = rows.map(({ a, p }) => p
-    ? `<tr>${_daiTd(areaBtn(a))}${_daiTd(_daiFmtDate(p.dateCompleted) || _daiFmtDate(p.when))}${_daiTd(_daiEsc(p.takingNext || '–'))}${_daiTd(next(p))}${_daiTd(p.fixed.length)}${_daiTd(evCount(a.areaCode))}${_daiTd(_daiEsc(p.qip || '–'))}${_daiTd(_daiEsc(p.support || '–'), 'max-width:28ch;')}</tr>`
-    : `<tr>${_daiTd(areaBtn(a))}${_daiTd('<strong>Not submitted</strong>')}${_daiTd('')}${_daiTd('')}${_daiTd('')}${_daiTd(evCount(a.areaCode) || '')}${_daiTd('')}${_daiTd('')}</tr>`);
+  const tRows = groups.map(g => {
+    const plans = [...new Set(g.areas.map(a => daiPlanLatest(a.areaCode)).filter(Boolean))];
+    const codes = g.areas.map(a => codeBtn(a, !!daiPlanLatest(a.areaCode))).join(', ');
+    const who = `<strong>${_daiEsc(g.hoa || 'No Head of Area set')}</strong>`;
+    const ev = g.areas.reduce((n, a) => n + evCount(a.areaCode), 0);
+    if (!plans.length) return `<tr>${_daiTd(who)}${_daiTd(codes)}${_daiTd('<strong>Not submitted</strong>')}${_daiTd('')}${_daiTd('')}${_daiTd('')}${_daiTd(ev || '')}${_daiTd('')}${_daiTd('')}</tr>`;
+    const col = f => plans.map(f).join('<hr style="border:none;border-top:1px dashed var(--color-border);margin:4px 0;">');
+    return `<tr>${_daiTd(who)}${_daiTd(codes)}${_daiTd(col(p => `${_daiFmtDate(p.dateCompleted) || _daiFmtDate(p.when)}<br><span style="color:var(--color-muted);">${_daiEsc(p.areaRaw || '')}</span>`))}${_daiTd(col(p => _daiEsc(p.takingNext || '–')))}${_daiTd(col(next))}${_daiTd(col(p => p.fixed.length))}${_daiTd(ev)}${_daiTd(col(p => _daiEsc(p.qip || '–')))}${_daiTd(col(p => _daiEsc(p.support || '–')), 'max-width:28ch;')}</tr>`;
+  });
 
   const list = (title, items, fmt) => items.length ? `${_dplH(3, title)}<ul style="margin:0 0 0 var(--space-lg);font-size:var(--text-sm);">${items.map(fmt).join('')}</ul>` : '';
   return kpis
+    + (unmatched.length ? `${_dplH(3, 'Plans not matched to an area')}<p style="font-size:var(--text-sm);max-width:70ch;">The area answer on these plans names no area code the Hub has. Add the area, or check its code, then use "Check the Data folder" again.</p><ul style="margin:0 0 0 var(--space-lg);font-size:var(--text-sm);">${unmatched.map(p => `<li>"${_daiEsc(p.areaRaw || 'No area given')}", ${_daiEsc(p.hoaInitials || p.name || '')} ${_daiFmtDate(p.dateCompleted) || _daiFmtDate(p.when)}</li>`).join('')}</ul>` : '')
     + list('Milestones needing attention', concerns, x => `<li>${areaBtn(x.a)}: milestone ${x.m.n}${x.m.date ? ` (${_daiFmtDate(x.m.date)})` : ''}, <strong>${_daiEsc(x.state)}</strong>. ${_daiEsc(x.m.willBeTrue)}</li>`)
     + list('Milestones in the next 14 days', upcoming.sort((x, y) => x.days - y.days), x => `<li>${areaBtn(x.a)}: milestone ${x.m.n}, ${_daiFmtDate(x.m.date)}. ${_daiEsc(x.m.willBeTrue)}</li>`)
-    + _dplH(3, 'Every area')
-    + _daiTable('Area Action Plans by area', ['Area', 'Submitted', 'Taking next', 'Next milestone', 'Resources fixed', 'Your evidence', 'QIP and shared', 'Support asked for'], tRows, 1080);
+    + _dplH(3, 'By Head of Area')
+    + `<p style="font-size:var(--text-sm);color:var(--color-muted);max-width:70ch;margin-bottom:var(--space-sm);">Heads of Area come from each area's Head of Area field (Areas, edit the area). Select an area code to open its plan.</p>`
+    + _daiTable('Area Action Plans by Head of Area', ['Head of Area', 'Areas', 'Submitted (area as written)', 'Taking next', 'Next milestone', 'Resources fixed', 'Your evidence', 'QIP and shared', 'Support asked for'], tRows, 1160);
 }
