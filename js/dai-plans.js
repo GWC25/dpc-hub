@@ -1,4 +1,5 @@
-// DPC Hub · js/dai-plans.js · v1.3 · 02/12/26 · a plan naming several areas shows on each of them; overview grouped by Head of Area, counting plans, Heads of Area and areas separately; unmatched plans listed
+// DPC Hub · js/dai-plans.js · v1.4 · 07/12/26 · Heads register (heads of faculty covering several areas or course codes such as CON600); plans grouped by Head; each plan shows who completed it and the Head responsible, both editable, flagged when not the Head
+// v1.3 · 02/12/26 · a plan naming several areas shows on each of them; overview grouped by Head of Area, counting plans, Heads of Area and areas separately; unmatched plans listed
 // v1.2 · 01/12/26 · plans approved from Claude notes (## Plan: blocks) save here too; shows what the team told us and named priorities
 // v1.1 · 09/11/26 · evidence on actions, milestones and the plan (dai-evidence.js); evidence count in the overview
 // v1.0 · 09/11/26 · Area Action Plans from the Heads of Area Forms export: import, area tab, college overview, status tracking
@@ -27,7 +28,78 @@ function _dplStore() {
   const d = _daiStore();
   if (!d.plans) d.plans = [];
   if (!d.planStatus) d.planStatus = {};
+  if (!Array.isArray(d.heads)) d.heads = [];
+  if (!d.planWho) d.planWho = {};
   return d;
+}
+
+// ── Heads register (December 2026) ────────────────────────────
+// Heads of faculty ("Super-Heads") can lead several areas, and a Head can
+// lead part of an area by course code (LM: EMV200 and CON600, while CON
+// and CON100 sit with another Head). Stored in data-dai.json:
+//   heads:   [{ name, covers: ['CON', 'BUI', 'CON600'] }]
+//   planWho: { <plan id>: { completedBy, head } }  Graeme's corrections
+// A course code (letters then numbers) beats a whole area code.
+function daiHeads() { return _dplStore().heads; }
+function _dplCovers(h) { return (h.covers || []).map(c => String(c).trim().toUpperCase()).filter(Boolean); }
+function daiHeadForCode(code) {
+  const c = String(code || '').trim().toUpperCase();
+  return c ? daiHeads().find(h => _dplCovers(h).includes(c)) || null : null;
+}
+function daiHeadNameForArea(areaCode) {
+  const h = daiHeadForCode(areaCode);
+  if (h) return String(h.name || '').trim();
+  const a = _daiAreaList().find(x => x.areaCode === areaCode);
+  return a ? String(a.hoaName || '').trim() : '';
+}
+const _dplCourseCodes = raw => [...new Set((String(raw == null ? '' : raw).match(/\b[A-Za-z]{2,4}\d{2,4}\b/g) || []).map(t => t.toUpperCase()))];
+function _dplId(p) { return p.importId || p.key || daiPlanKey(p); }
+function _dplWho(p) { return _dplStore().planWho[_dplId(p)] || {}; }
+function daiPlanCompletedBy(p) { return _dplWho(p).completedBy || p.name || p.hoaInitials || ''; }
+// { name, how }: how is 'set' (Graeme chose), 'course' (course code on the
+// plan), 'area' (Head of the area) or '' (no Head known).
+function daiPlanHead(p) {
+  const w = _dplWho(p);
+  if (w.head) return { name: w.head, how: 'set' };
+  for (const t of _dplCourseCodes(p.areaRaw)) { const h = daiHeadForCode(t); if (h) return { name: String(h.name || '').trim(), how: 'course' }; }
+  for (const c of daiPlanAreas(p)) { const n = daiHeadNameForArea(c); if (n) return { name: n, how: 'area' }; }
+  return { name: '', how: '' };
+}
+function _dplInitials(v) {
+  const s = String(v || '').trim();
+  if (/^[A-Z]{1,4}$/.test(s)) return s;
+  return s.split(/[\s.-]+/).filter(Boolean).map(w => w[0].toUpperCase()).join('');
+}
+function _dplSamePerson(a, b) {
+  if (!a || !b) return false;
+  if (_daiNameKey(a) === _daiNameKey(b)) return true;
+  const x = _dplInitials(a), y = _dplInitials(b);
+  return x.length >= 2 && x === y;
+}
+// 'head' (the Head completed it), 'other' (someone else did) or 'unknown'.
+function daiPlanWhoState(p) {
+  const by = daiPlanCompletedBy(p), head = daiPlanHead(p).name;
+  if (!by || !head) return 'unknown';
+  return _dplSamePerson(by, head) ? 'head' : 'other';
+}
+function _dplSetWho(id, patch) {
+  const w = _dplStore().planWho;
+  const next = { ...(w[id] || {}), ...patch };
+  Object.keys(next).forEach(k => { if (!next[k]) delete next[k]; });
+  if (Object.keys(next).length) w[id] = { ...next, updated: nowISO() }; else delete w[id];
+  if (typeof saveDAIData === 'function') saveDAIData();
+}
+// Heads from each area's Head of Area field, as a starting register.
+function _dplHeadsFromAreas() {
+  const m = new Map();
+  _daiAreaList().forEach(a => {
+    const n = String(a.hoaName || '').trim();
+    if (!n) return;
+    const k = _daiNameKey(n);
+    if (!m.has(k)) m.set(k, { name: n, covers: [] });
+    m.get(k).covers.push(a.areaCode);
+  });
+  return [...m.values()].sort((x, y) => x.name.localeCompare(y.name));
 }
 
 // ── Parse ─────────────────────────────────────────────────────
@@ -147,7 +219,7 @@ function daiPlanRenderAreaTab(panel, areaCode) {
   }
   const meta = [
     p.dateCompleted ? `Completed ${_daiFmtDate(p.dateCompleted) || _daiEsc(p.dateCompleted)}` : (p.when ? `Submitted ${_daiFmtDate(p.when)}` : ''),
-    p.hoaInitials ? `Head of Area ${_daiEsc(p.hoaInitials)}` : '', p.dlInitials ? `Digital Lead ${_daiEsc(p.dlInitials)}` : '',
+    p.dlInitials ? `Digital Lead ${_daiEsc(p.dlInitials)}` : '',
   ].filter(Boolean).join(' · ');
 
   const actRows = DAI_PLAN_ACTIONS.map(a => {
@@ -174,6 +246,7 @@ function daiPlanRenderAreaTab(panel, areaCode) {
   panel.innerHTML = `
     ${_dplH(3, 'DA&amp;I Area Action Plan')}
     <p style="font-size:var(--text-sm);color:var(--color-slate);">${meta}</p>
+    <div style="margin-top:var(--space-xs);font-size:var(--text-sm);">${_dplWhoCell(p, 'a0', 'dpl-head-names-a')}</div>${_dplHeadDatalist('dpl-head-names-a')}
     ${p.position ? `<p style="font-size:var(--text-sm);margin-top:var(--space-xs);"><strong>Health check position:</strong> ${_daiEsc(p.position)}</p>` : ''}
     <p style="font-size:var(--text-sm);margin-top:var(--space-xs);"><strong>Added to the QIP and shared with TLAM and staff:</strong> ${_daiEsc(p.qip || 'Not answered')}</p>
     ${_dplConfidence(areaCode)}
@@ -196,8 +269,35 @@ function daiPlanRenderAreaTab(panel, areaCode) {
     <p id="dpl-status-msg" role="status" aria-live="polite" style="font-size:var(--text-sm);color:var(--color-teal);min-height:1.5em;margin-top:var(--space-md);"></p>
     ${versions.length > 1 ? `<details style="margin-top:var(--space-md);"><summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--font-bold);color:var(--color-navy);min-height:24px;">Earlier versions (${versions.length - 1})</summary>
       <ul style="margin:var(--space-xs) 0 0 var(--space-lg);font-size:var(--text-sm);">${versions.slice(1).map(v => `<li>${_daiFmtDate(v.when) || 'Undated'}${v.hoaInitials ? `, ${_daiEsc(v.hoaInitials)}` : ''}: taking next ${_daiEsc(v.takingNext || 'not given')}, ${v.fixed.length} resources fixed</li>`).join('')}</ul></details>` : ''}`;
-  daiPlansWire(panel);
+  daiPlansWire(panel, () => daiPlanRenderAreaTab(panel, areaCode));
   if (typeof daiEvidenceWire === 'function') daiEvidenceWire(panel, areaCode, p, () => daiPlanRenderAreaTab(panel, areaCode));
+}
+
+// Who completed a plan and the Head responsible, with an edit form.
+// idx makes the field ids unique on the page.
+function _dplWhoCell(p, idx, listId) {
+  const by = daiPlanCompletedBy(p), head = daiPlanHead(p), state = daiPlanWhoState(p);
+  const w = _dplWho(p);
+  const how = { set: 'set by you', course: 'from the course code', area: 'Head of the area' }[head.how] || '';
+  const flag = state === 'other'
+    ? ` <strong style="color:var(--color-red);">Not the Head</strong>`
+    : state === 'head' ? ` <span style="color:var(--color-teal);">(the Head)</span>` : '';
+  const id = _daiEsc(_dplId(p));
+  return `<span>Completed by <strong>${_daiEsc(by || 'not known')}</strong>${flag}</span><br>
+    <span>Head responsible <strong>${_daiEsc(head.name || 'not set')}</strong>${how ? ` <span style="color:var(--color-muted);">(${how})</span>` : ''}</span>
+    <details style="margin-top:4px;"><summary id="dpl-ws-${idx}" style="cursor:pointer;color:var(--color-teal);text-decoration:underline;min-height:24px;">Edit<span class="sr-only"> who completed this plan and the Head responsible</span></summary>
+      <div style="display:grid;gap:4px;margin-top:4px;max-width:240px;">
+        <label for="dpl-wc-${idx}" style="font-size:var(--text-xs);">Completed by</label>
+        <input id="dpl-wc-${idx}" type="text" class="form-input" value="${_daiEsc(w.completedBy || '')}" placeholder="${_daiEsc(p.name || p.hoaInitials || '')}" data-dpl-who-c="${id}" autocomplete="off" style="min-height:36px;font-size:var(--text-sm);">
+        <label for="dpl-wh-${idx}" style="font-size:var(--text-xs);">Head responsible</label>
+        <input id="dpl-wh-${idx}" type="text" class="form-input" list="${listId || 'dpl-head-names'}" value="${_daiEsc(w.head || '')}" placeholder="${_daiEsc(head.how === 'set' ? '' : head.name)}" data-dpl-who-h="${id}" autocomplete="off" style="min-height:36px;font-size:var(--text-sm);">
+        <button type="button" class="btn btn--secondary" data-dpl-who-save="${id}" data-dpl-who-idx="${idx}" style="min-height:36px;justify-self:start;">Save</button>
+        <span style="font-size:var(--text-xs);color:var(--color-muted);">Leave a box empty to use the plan or the Heads list.</span>
+      </div></details>`;
+}
+function _dplHeadDatalist(listId) {
+  const names = [...new Set(daiHeads().map(h => String(h.name || '').trim()).concat(_daiAreaList().map(a => String(a.hoaName || '').trim())).filter(Boolean))].sort();
+  return `<datalist id="${listId || 'dpl-head-names'}">${names.map(n => `<option value="${_daiEsc(n)}"></option>`).join('')}</datalist>`;
 }
 
 // Staff confidence for the area, so the plan sits next to the people evidence.
@@ -210,7 +310,48 @@ function _dplConfidence(areaCode) {
   </div>`;
 }
 
-function daiPlansWire(root) {
+let _dplFocusNext = null; // id to focus after a save re-renders the page
+function daiPlansWire(root, rerender) {
+  const redo = msg => {
+    if (typeof rerender === 'function') rerender();
+    const m = root.querySelector('#dpl-status-msg, #dpl-ov-msg');
+    if (m) m.textContent = msg;
+    if (_dplFocusNext) { document.getElementById(_dplFocusNext)?.focus(); _dplFocusNext = null; }
+  };
+  root.querySelectorAll('[data-dpl-who-save]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.dplWhoSave;
+    const box = b.parentElement;
+    const c = box.querySelector('[data-dpl-who-c]'), h = box.querySelector('[data-dpl-who-h]');
+    _dplSetWho(id, { completedBy: (c?.value || '').trim(), head: (h?.value || '').trim() });
+    _dplFocusNext = 'dpl-ws-' + b.dataset.dplWhoIdx;
+    redo('Who completed the plan and the Head responsible saved.');
+  }));
+  const hz = root.querySelector('#dpl-heads');
+  if (hz) {
+    const read = () => [...hz.querySelectorAll('[data-dpl-head-row]')].map(r => ({
+      name: r.querySelector('[data-dpl-head-name]').value.trim(),
+      covers: r.querySelector('[data-dpl-head-covers]').value.split(/[\s,;/]+/).map(x => x.trim().toUpperCase()).filter(Boolean),
+    }));
+    const save = (list, msg, focusId, blank) => {
+      _dplBlankRow = !!blank;
+      const d = _dplStore();
+      d.heads = list.filter(x => x.name || x.covers.length).map(x => ({ name: x.name, covers: [...new Set(x.covers)] }));
+      if (typeof saveDAIData === 'function') saveDAIData();
+      _dplOpenHeads = true;
+      _dplFocusNext = focusId;
+      redo(msg);
+    };
+    hz.querySelector('[data-dpl-heads-add]')?.addEventListener('click', () => {
+      const kept = read().filter(x => x.name || x.covers.length);
+      save(kept, 'Row added. Type the Head and their codes, then save.', `dpl-hn-${kept.length}`, true);
+    });
+    hz.querySelector('[data-dpl-heads-save]')?.addEventListener('click', () => save(read(), 'Heads saved. Plans are now grouped by these Heads.', 'dpl-heads-sum'));
+    hz.querySelector('[data-dpl-heads-seed]')?.addEventListener('click', () => save(_dplHeadsFromAreas(), 'Heads filled in from each area\'s Head of Area. Edit them, then save.', 'dpl-hn-0'));
+    hz.querySelectorAll('[data-dpl-head-del]').forEach(b => b.addEventListener('click', () => {
+      const i = +b.dataset.dplHeadDel;
+      save(read().filter((_, j) => j !== i), 'Head removed.', 'dpl-heads-sum');
+    }));
+  }
   root.querySelectorAll('[data-dpl-status]').forEach(sel => sel.addEventListener('change', () => {
     _dplSetStatus(sel.dataset.dplArea, sel.dataset.dplStatus, { status: sel.value });
     const msg = document.getElementById('dpl-status-msg'); if (msg) msg.textContent = 'Progress saved.';
@@ -222,6 +363,34 @@ function daiPlansWire(root) {
 }
 
 // ── College overview (DA&I progress tab) ─────────────────────
+let _dplOpenHeads = false; // keep the Heads editor open after a save
+let _dplBlankRow = false;  // show one empty row for a new Head
+
+function _dplHeadsEditorHTML() {
+  const heads = daiHeads();
+  const rows = heads.concat(_dplBlankRow || !heads.length ? [{ name: '', covers: [] }] : []);
+  const live = new Set(_daiAreaList().map(a => a.areaCode));
+  const odd = c => !live.has(c) && !(/\d/.test(c) && live.has(c.replace(/\d+$/, '')));
+  const tr = rows.map((h, i) => {
+    const unknown = _dplCovers(h).filter(odd);
+    return `<tr data-dpl-head-row>
+      ${_daiTd(`<label class="sr-only" for="dpl-hn-${i}">Head ${i + 1} name or initials</label><input id="dpl-hn-${i}" type="text" class="form-input" value="${_daiEsc(h.name || '')}" data-dpl-head-name autocomplete="off" style="min-height:36px;font-size:var(--text-sm);max-width:200px;">`)}
+      ${_daiTd(`<label class="sr-only" for="dpl-hc-${i}">Head ${i + 1} area and course codes</label><input id="dpl-hc-${i}" type="text" class="form-input" value="${_daiEsc(_dplCovers(h).join(', '))}" data-dpl-head-covers autocomplete="off" aria-describedby="dpl-heads-help" style="min-height:36px;font-size:var(--text-sm);min-width:260px;">${unknown.length ? `<br><span style="font-size:var(--text-xs);color:var(--color-red);">Not an area in the Hub: ${unknown.map(_daiEsc).join(', ')}</span>` : ''}`)}
+      ${_daiTd(h.name || _dplCovers(h).length ? `<button type="button" class="btn btn--secondary" data-dpl-head-del="${i}" style="min-height:36px;">Remove<span class="sr-only"> ${_daiEsc(h.name || 'this Head')}</span></button>` : '')}
+    </tr>`;
+  });
+  return `<details id="dpl-heads"${_dplOpenHeads ? ' open' : ''} style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-sm) var(--space-md);margin:var(--space-lg) 0;">
+    <summary id="dpl-heads-sum" style="cursor:pointer;font-weight:var(--font-bold);color:var(--color-navy);min-height:24px;">Heads and what they lead (${heads.length})</summary>
+    <p id="dpl-heads-help" style="font-size:var(--text-sm);max-width:75ch;margin:var(--space-sm) 0;">One row per Head, including heads of faculty who lead several teams. List area codes (CON, BUI) or course codes (CON600) separated by commas. A course code wins over its area, so a Head with CON600 takes plans that name CON600 while CON stays with its own Head. Areas not listed here use the Head of Area on the area.</p>
+    ${_daiTable('Heads and the areas or course codes they lead', ['Head', 'Area and course codes', ''], tr, 640)}
+    <div style="display:flex;flex-wrap:wrap;gap:var(--space-sm);margin-top:var(--space-sm);">
+      <button type="button" class="btn btn--primary" data-dpl-heads-save style="min-height:44px;">Save Heads</button>
+      <button type="button" class="btn btn--secondary" data-dpl-heads-add style="min-height:44px;">Add a Head</button>
+      ${heads.length ? '' : `<button type="button" class="btn btn--secondary" data-dpl-heads-seed style="min-height:44px;">Start from each area's Head of Area</button>`}
+    </div>
+  </details>`;
+}
+
 function daiPlansOverviewHTML() {
   const areas = _daiAreaList().slice().sort((a, b) => a.areaName.localeCompare(b.areaName));
   const rows = areas.map(a => ({ a, p: daiPlanLatest(a.areaCode) }));
@@ -231,9 +400,24 @@ function daiPlansOverviewHTML() {
   const unmatched = allPlans.filter(p => !daiPlanAreas(p).some(c => live.has(c)));
   // Distinct plans that are the latest for at least one area.
   const latestPlans = [...new Set(got.map(x => x.p))];
-  const groups = typeof daiHoaGroups === 'function' ? daiHoaGroups() : areas.map(a => ({ key: a.areaCode, hoa: a.hoaName || '', areas: [a] }));
-  const hoaGroups = groups.filter(g => g.hoa);
-  const hoaIn = hoaGroups.filter(g => g.areas.some(a => daiPlanLatest(a.areaCode)));
+
+  // Groups by Head: areas from the Heads register or the area's Head of
+  // Area; plans by their Head responsible; course codes from the register.
+  const groups = new Map();
+  const grp = (name, fallbackCode) => {
+    const k = name ? 'hoa:' + _daiNameKey(name) : 'area:' + fallbackCode;
+    if (!groups.has(k)) groups.set(k, { key: k, hoa: name, areas: [], plans: [], parts: [] });
+    return groups.get(k);
+  };
+  areas.slice().sort((a, b) => a.areaCode.localeCompare(b.areaCode)).forEach(a => grp(daiHeadNameForArea(a.areaCode), a.areaCode).areas.push(a));
+  latestPlans.forEach(p => { const g = grp(daiPlanHead(p).name, daiPlanAreas(p).find(c => live.has(c)) || ''); if (!g.plans.includes(p)) g.plans.push(p); });
+  daiHeads().forEach(h => _dplCovers(h).filter(c => /\d/.test(c)).forEach(c => { const g = grp(String(h.name || '').trim(), c); if (!g.parts.includes(c)) g.parts.push(c); }));
+  const list = [...groups.values()].sort((x, y) => (x.hoa ? 0 : 1) - (y.hoa ? 0 : 1) || (x.hoa || (x.areas[0] || {}).areaCode || '').localeCompare(y.hoa || (y.areas[0] || {}).areaCode || ''));
+  const headed = list.filter(g => g.hoa);
+  const headsIn = headed.filter(g => g.plans.length);
+  const notHead = latestPlans.filter(p => daiPlanWhoState(p) === 'other');
+  const noHead = latestPlans.filter(p => !daiPlanHead(p).name);
+
   const qipYes = latestPlans.filter(p => /^\s*yes/i.test(p.qip || '')).length;
   const fixedTotal = latestPlans.reduce((n, p) => n + p.fixed.length, 0);
   const upcoming = [], concerns = [];
@@ -243,10 +427,12 @@ function daiPlansOverviewHTML() {
     if (days != null && days >= 0 && days <= 14 && state !== 'Met') upcoming.push({ a, m, days });
     if (state === 'At risk' || state === 'Missed' || state === 'Past date, not recorded') concerns.push({ a, m, state });
   }));
+  const extra = allPlans.length - latestPlans.length - unmatched.length;
 
   const kpis = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--space-md);margin-bottom:var(--space-xl);">
-    ${_daiKPI(allPlans.length, 'Plans in the Hub', `${allPlans.length - latestPlans.length - unmatched.length > 0 ? `${allPlans.length - latestPlans.length - unmatched.length} earlier or duplicate version${allPlans.length - latestPlans.length - unmatched.length === 1 ? '' : 's'}` : 'Every plan is the latest for its areas'}${unmatched.length ? `; ${unmatched.length} not matched to an area` : ''}`)}
-    ${_daiKPI(`${hoaIn.length} of ${hoaGroups.length}`, 'Heads of Area with a plan', 'From the Head of Area on each area')}
+    ${_daiKPI(allPlans.length, 'Plans in the Hub', `${extra > 0 ? `${extra} earlier or duplicate version${extra === 1 ? '' : 's'}` : 'Every plan is the latest for its areas'}${unmatched.length ? `; ${unmatched.length} not matched to an area` : ''}`)}
+    ${_daiKPI(`${headsIn.length} of ${headed.length}`, 'Heads with a plan', daiHeads().length ? 'From the Heads list below' : 'From the Head of Area on each area')}
+    ${_daiKPI(notHead.length, 'Completed by someone other than the Head', noHead.length ? `${noHead.length} with no Head set` : 'Edit any plan to correct it')}
     ${_daiKPI(`${got.length} of ${areas.length}`, 'Areas covered', 'A plan can cover several areas')}
     ${_daiKPI(qipYes, 'In the QIP and shared', 'Answered yes on the form')}
     ${_daiKPI(fixedTotal, 'Resources fixed', 'Listed by teams on their plans')}
@@ -262,22 +448,32 @@ function daiPlansOverviewHTML() {
     return t ? `${_daiEsc(t.dateText)}: ${_daiEsc(t.willBeTrue).slice(0, 80)}` : '–';
   };
   const evCount = code => typeof daiEvidenceFor === 'function' ? daiEvidenceFor(code).length : 0;
-  const tRows = groups.map(g => {
-    const plans = [...new Set(g.areas.map(a => daiPlanLatest(a.areaCode)).filter(Boolean))];
-    const codes = g.areas.map(a => codeBtn(a, !!daiPlanLatest(a.areaCode))).join(', ');
-    const who = `<strong>${_daiEsc(g.hoa || 'No Head of Area set')}</strong>`;
+  let idx = 0;
+  const whoIdx = new Map();
+  const whoCell = p => { if (!whoIdx.has(p)) whoIdx.set(p, 'o' + (idx++)); return _dplWhoCell(p, whoIdx.get(p)); };
+  const tRows = list.map(g => {
+    const plans = g.plans;
+    const partHas = c => plans.some(p => _dplCourseCodes(p.areaRaw).includes(c));
+    const codes = g.areas.map(a => codeBtn(a, !!daiPlanLatest(a.areaCode))).concat(g.parts.map(c => `<strong>${_daiEsc(c)}</strong>${partHas(c) ? '' : ' <span style="color:var(--color-red);">(no plan)</span>'}`)).join(', ') || '<span style="color:var(--color-muted);">Set by you on a plan</span>';
+    const who = `<strong>${_daiEsc(g.hoa || 'No Head set')}</strong>`;
     const ev = g.areas.reduce((n, a) => n + evCount(a.areaCode), 0);
-    if (!plans.length) return `<tr>${_daiTd(who)}${_daiTd(codes)}${_daiTd('<strong>Not submitted</strong>')}${_daiTd('')}${_daiTd('')}${_daiTd('')}${_daiTd(ev || '')}${_daiTd('')}${_daiTd('')}</tr>`;
+    if (!plans.length) return `<tr>${_daiTd(who)}${_daiTd(codes)}${_daiTd('<strong>Not submitted</strong>')}${_daiTd('')}${_daiTd('')}${_daiTd('')}${_daiTd('')}${_daiTd(ev || '')}${_daiTd('')}${_daiTd('')}</tr>`;
     const col = f => plans.map(f).join('<hr style="border:none;border-top:1px dashed var(--color-border);margin:4px 0;">');
-    return `<tr>${_daiTd(who)}${_daiTd(codes)}${_daiTd(col(p => `${_daiFmtDate(p.dateCompleted) || _daiFmtDate(p.when)}<br><span style="color:var(--color-muted);">${_daiEsc(p.areaRaw || '')}</span>`))}${_daiTd(col(p => _daiEsc(p.takingNext || '–')))}${_daiTd(col(next))}${_daiTd(col(p => p.fixed.length))}${_daiTd(ev)}${_daiTd(col(p => _daiEsc(p.qip || '–')))}${_daiTd(col(p => _daiEsc(p.support || '–')), 'max-width:28ch;')}</tr>`;
+    return `<tr>${_daiTd(who)}${_daiTd(codes)}${_daiTd(col(p => `${_daiFmtDate(p.dateCompleted) || _daiFmtDate(p.when)}<br><span style="color:var(--color-muted);">${_daiEsc(p.areaRaw || '')}</span>`))}${_daiTd(col(whoCell), 'min-width:22ch;')}${_daiTd(col(p => _daiEsc(p.takingNext || '–')))}${_daiTd(col(next))}${_daiTd(col(p => p.fixed.length))}${_daiTd(ev)}${_daiTd(col(p => _daiEsc(p.qip || '–')))}${_daiTd(col(p => _daiEsc(p.support || '–')), 'max-width:28ch;')}</tr>`;
   });
 
-  const list = (title, items, fmt) => items.length ? `${_dplH(3, title)}<ul style="margin:0 0 0 var(--space-lg);font-size:var(--text-sm);">${items.map(fmt).join('')}</ul>` : '';
+  const bullet = (title, items, fmt) => items.length ? `${_dplH(3, title)}<ul style="margin:0 0 0 var(--space-lg);font-size:var(--text-sm);">${items.map(fmt).join('')}</ul>` : '';
+  const planAreas = p => daiPlanAreas(p).filter(c => live.has(c)).map(c => areaBtn(areas.find(a => a.areaCode === c))).join(', ') || _daiEsc(p.areaRaw || 'No area');
   return kpis
-    + (unmatched.length ? `${_dplH(3, 'Plans not matched to an area')}<p style="font-size:var(--text-sm);max-width:70ch;">The area answer on these plans names no area code the Hub has. Add the area, or check its code, then use "Check the Data folder" again.</p><ul style="margin:0 0 0 var(--space-lg);font-size:var(--text-sm);">${unmatched.map(p => `<li>"${_daiEsc(p.areaRaw || 'No area given')}", ${_daiEsc(p.hoaInitials || p.name || '')} ${_daiFmtDate(p.dateCompleted) || _daiFmtDate(p.when)}</li>`).join('')}</ul>` : '')
-    + list('Milestones needing attention', concerns, x => `<li>${areaBtn(x.a)}: milestone ${x.m.n}${x.m.date ? ` (${_daiFmtDate(x.m.date)})` : ''}, <strong>${_daiEsc(x.state)}</strong>. ${_daiEsc(x.m.willBeTrue)}</li>`)
-    + list('Milestones in the next 14 days', upcoming.sort((x, y) => x.days - y.days), x => `<li>${areaBtn(x.a)}: milestone ${x.m.n}, ${_daiFmtDate(x.m.date)}. ${_daiEsc(x.m.willBeTrue)}</li>`)
-    + _dplH(3, 'By Head of Area')
-    + `<p style="font-size:var(--text-sm);color:var(--color-muted);max-width:70ch;margin-bottom:var(--space-sm);">Heads of Area come from each area's Head of Area field (Areas, edit the area). Select an area code to open its plan.</p>`
-    + _daiTable('Area Action Plans by Head of Area', ['Head of Area', 'Areas', 'Submitted (area as written)', 'Taking next', 'Next milestone', 'Resources fixed', 'Your evidence', 'QIP and shared', 'Support asked for'], tRows, 1160);
+    + _dplHeadDatalist()
+    + `<p id="dpl-ov-msg" role="status" aria-live="polite" style="font-size:var(--text-sm);color:var(--color-teal);min-height:1.5em;"></p>`
+    + _dplHeadsEditorHTML()
+    + (unmatched.length ? `${_dplH(3, 'Plans not matched to an area')}<p style="font-size:var(--text-sm);max-width:70ch;">The area answer on these plans names no area code the Hub has. Add the area, or check its code, then use "Check the Data folder" again.</p><ul style="margin:0 0 0 var(--space-lg);font-size:var(--text-sm);">${unmatched.map(p => `<li>"${_daiEsc(p.areaRaw || 'No area given')}", ${_daiEsc(daiPlanCompletedBy(p))} ${_daiFmtDate(p.dateCompleted) || _daiFmtDate(p.when)}</li>`).join('')}</ul>` : '')
+    + bullet('Completed by someone other than the Head', notHead, p => `<li>${planAreas(p)}: completed by <strong>${_daiEsc(daiPlanCompletedBy(p))}</strong>, Head responsible <strong>${_daiEsc(daiPlanHead(p).name)}</strong>. Edit it in the table below if this is wrong.</li>`)
+    + bullet('Plans with no Head set', noHead, p => `<li>${planAreas(p)}: completed by ${_daiEsc(daiPlanCompletedBy(p) || 'not known')}. Add the Head to the Heads list, or edit the plan below.</li>`)
+    + bullet('Milestones needing attention', concerns, x => `<li>${areaBtn(x.a)}: milestone ${x.m.n}${x.m.date ? ` (${_daiFmtDate(x.m.date)})` : ''}, <strong>${_daiEsc(x.state)}</strong>. ${_daiEsc(x.m.willBeTrue)}</li>`)
+    + bullet('Milestones in the next 14 days', upcoming.sort((x, y) => x.days - y.days), x => `<li>${areaBtn(x.a)}: milestone ${x.m.n}, ${_daiFmtDate(x.m.date)}. ${_daiEsc(x.m.willBeTrue)}</li>`)
+    + _dplH(3, 'By Head')
+    + `<p style="font-size:var(--text-sm);color:var(--color-muted);max-width:70ch;margin-bottom:var(--space-sm);">Each plan sits under its Head responsible. Select an area code to open its plan, or Edit to change who completed it and which Head it belongs to.</p>`
+    + _daiTable('Area Action Plans by Head', ['Head', 'Areas and course codes', 'Submitted (area as written)', 'Completed by and Head responsible', 'Taking next', 'Next milestone', 'Resources fixed', 'Your evidence', 'QIP and shared', 'Support asked for'], tRows, 1360);
 }

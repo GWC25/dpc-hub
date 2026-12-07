@@ -1,4 +1,5 @@
-// DPC Hub · js/dai.js · v2.7 · 02/12/26 · area codes found with course numbers attached (EEY300) and several per answer (CON / BUI / EMV300); Heads of Area group their areas; staff reports wired on the By person tab
+// DPC Hub · js/dai.js · v2.8 · 07/12/26 · Heads register (dai-plans.js) decides which Head leads each area; plans tab wired for Heads and plan who-edits
+// v2.7 · 02/12/26 · area codes found with course numbers attached (EEY300) and several per answer (CON / BUI / EMV300); Heads of Area group their areas; staff reports wired on the By person tab
 // v2.6 · 12/11/26 · By resource type, By theme and By area rebuilt on the dashboard framework (dai-tabs.js)
 // v2.5 · 12/11/26 · By person tab rebuilt on the dashboard framework (dai-dash.js); coaching threshold is a setting
 // v2.4 · 12/11/26 · scan reports every file it could not use and why; .xlsm/.xls read; repair no longer links by surname alone; name check re-homes mislinked responses; registered tile split by register
@@ -293,12 +294,14 @@ function daiAreaCodesIn(raw) {
   return out;
 }
 
-// Heads of Area and the areas they lead, from each area's Head of Area
-// field. A head of faculty with several areas is one group.
+// Heads and the areas they lead. December 2026: a Head in the Heads
+// register (dai-plans.js, daiHeads) who covers an area code takes it;
+// otherwise the area's own Head of Area field. A head of faculty with
+// several areas is one group.
 function daiHoaGroups() {
   const groups = new Map();
   _daiAreaList().slice().sort((a, b) => a.areaCode.localeCompare(b.areaCode)).forEach(a => {
-    const name = String(a.hoaName || '').trim();
+    const name = typeof daiHeadNameForArea === 'function' ? daiHeadNameForArea(a.areaCode) : String(a.hoaName || '').trim();
     const k = name ? 'hoa:' + _daiNameKey(name) : 'area:' + a.areaCode;
     if (!groups.has(k)) groups.set(k, { key: k, hoa: name, areas: [] });
     groups.get(k).areas.push(a);
@@ -986,6 +989,7 @@ function _daiRenderBody() {
   if (typeof daiTabsWire === 'function') daiTabsWire(body);
   if (typeof daiStaffReportWire === 'function') daiStaffReportWire(body);
   if (typeof daiActionWireFilters === 'function') daiActionWireFilters(body);
+  if (_daiTab === 'plans' && typeof daiPlansWire === 'function') daiPlansWire(body, _daiRenderBody);
 }
 
 // Who rated an element at each level. People at 1 or 2 come first, with
