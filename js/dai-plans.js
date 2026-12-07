@@ -89,6 +89,59 @@ function _dplSetWho(id, patch) {
   if (Object.keys(next).length) w[id] = { ...next, updated: nowISO() }; else delete w[id];
   if (typeof saveDAIData === 'function') saveDAIData();
 }
+// ── Plans counted by Head (December 2026) ─────────────────────
+// A plan completed by anyone under a Head counts for every area and
+// course code that Head leads. A Head in the Heads register leads exactly
+// the codes listed there (RH: CON200, CTC, BUI, EMV300). Areas that no
+// register Head covers fall back to the area's Head of Area field, and a
+// Head who is only on the areas (not in the register) leads those areas.
+// Returns { heads: [{ name, initials, codes, done, plans }], headsTotal,
+//   headsDone, codesTotal, codesDone, codes: [{ code, name, head, done }] }
+function daiPlanHeadStats() {
+  const heads = new Map();
+  const add = (name, code, fromRegister) => {
+    const n = String(name || '').trim();
+    if (!n) return null;
+    const k = _daiNameKey(n) || n;
+    if (!heads.has(k)) heads.set(k, { name: n, initials: _dplInitials(n), codes: [], done: false, plans: [], fromRegister: !!fromRegister });
+    const h = heads.get(k);
+    if (fromRegister) h.fromRegister = true;
+    if (code && !h.codes.includes(code)) h.codes.push(code);
+    return h;
+  };
+  daiHeads().forEach(h => { add(h.name, null, true); _dplCovers(h).forEach(c => add(h.name, c, true)); });
+  _daiAreaList().slice().sort((a, b) => a.areaCode.localeCompare(b.areaCode)).forEach(a => {
+    if (daiHeadForCode(a.areaCode)) return;
+    const n = String(a.hoaName || '').trim();
+    if (!n) return;
+    const k = _daiNameKey(n) || n;
+    if (heads.has(k) && heads.get(k).fromRegister) return; // register lists are exact
+    add(n, a.areaCode, false);
+  });
+  const list = [...heads.values()];
+  const find = name => list.find(h => _dplSamePerson(h.name, name)) || null;
+  _dplStore().plans.forEach(p => {
+    const h = find(daiPlanHead(p).name);
+    if (h) { h.done = true; h.plans.push(p); }
+  });
+  list.forEach(h => h.plans.sort((a, b) => String(b.dateCompleted || b.when || '').localeCompare(String(a.dateCompleted || a.when || ''))));
+  list.sort((a, b) => (b.done - a.done) || a.name.localeCompare(b.name));
+  const names = new Map(_daiAreaList().map(a => [a.areaCode, a.areaName]));
+  const codes = [];
+  list.forEach(h => h.codes.forEach(c => {
+    if (codes.some(x => x.code === c)) return;
+    codes.push({ code: c, name: names.get(c) || names.get(c.replace(/\d+$/, '')) || '', head: h.name, initials: h.initials, done: h.done });
+  }));
+  codes.sort((a, b) => a.code.localeCompare(b.code));
+  const counted = list.filter(h => h.codes.length || h.done);
+  return { heads: counted, headsTotal: counted.length, headsDone: counted.filter(h => h.done).length,
+    codes, codesTotal: codes.length, codesDone: codes.filter(c => c.done).length };
+}
+// The Head whose plan covers an area that has no plan of its own.
+function daiPlanCoveringHead(areaCode) {
+  return daiPlanHeadStats().heads.find(h => h.done && h.codes.includes(areaCode)) || null;
+}
+
 // Heads from each area's Head of Area field, as a starting register.
 function _dplHeadsFromAreas() {
   const m = new Map();
@@ -213,7 +266,9 @@ function daiPlanRenderAreaTab(panel, areaCode) {
   const p = versions[0];
   const areaName = _daiAreaName(areaCode);
   if (!p) {
-    panel.innerHTML = `${_dplH(3, 'DA&amp;I Area Action Plan')}<p style="font-size:var(--text-sm);color:var(--color-muted);max-width:70ch;">No Area Action Plan imported for ${_daiEsc(areaName)} yet. When the Head of Area submits the form, save the export into the Data folder and use "Check the Data folder" on the DA&amp;I progress page. You can still record evidence for the area below.</p>${_dplConfidence(areaCode)}${typeof daiEvidenceSection === 'function' ? daiEvidenceSection(areaCode, null) : ''}<p id="dpl-status-msg" role="status" aria-live="polite" style="font-size:var(--text-sm);color:var(--color-teal);min-height:1.5em;margin-top:var(--space-md);"></p>`;
+    const cover = daiPlanCoveringHead(areaCode);
+    const covered = cover ? `<p style="font-size:var(--text-sm);max-width:70ch;padding:var(--space-sm) var(--space-md);border:1px solid var(--color-teal);border-radius:var(--radius-md);margin-bottom:var(--space-sm);"><strong>Covered by ${_daiEsc(cover.name)}'s plan.</strong> ${_daiEsc(cover.name)} leads ${_daiEsc(cover.codes.join(', '))}, so their plan counts for this area. ${cover.plans[0] ? `It was completed by ${_daiEsc(daiPlanCompletedBy(cover.plans[0]) || 'someone not recorded')}${cover.plans[0].dateCompleted ? ` on ${_daiFmtDate(cover.plans[0].dateCompleted)}` : ''}${daiPlanAreas(cover.plans[0])[0] ? ` and sits on <button type="button" data-dpl-open="${_daiEsc(daiPlanAreas(cover.plans[0])[0])}" style="background:none;border:none;padding:0;color:var(--color-teal);text-decoration:underline;cursor:pointer;font:inherit;min-height:24px;">${_daiEsc(daiPlanAreas(cover.plans[0])[0])}</button>` : ''}.` : ''}</p>` : '';
+    panel.innerHTML = `${_dplH(3, 'DA&amp;I Area Action Plan')}${covered}<p style="font-size:var(--text-sm);color:var(--color-muted);max-width:70ch;">No Area Action Plan imported for ${_daiEsc(areaName)} yet. When the Head of Area submits the form, save the export into the Data folder and use "Check the Data folder" on the DA&amp;I progress page. You can still record evidence for the area below.</p>${_dplConfidence(areaCode)}${typeof daiEvidenceSection === 'function' ? daiEvidenceSection(areaCode, null) : ''}<p id="dpl-status-msg" role="status" aria-live="polite" style="font-size:var(--text-sm);color:var(--color-teal);min-height:1.5em;margin-top:var(--space-md);"></p>`;
     if (typeof daiEvidenceWire === 'function') daiEvidenceWire(panel, areaCode, null, () => daiPlanRenderAreaTab(panel, areaCode));
     return;
   }
@@ -413,8 +468,7 @@ function daiPlansOverviewHTML() {
   latestPlans.forEach(p => { const g = grp(daiPlanHead(p).name, daiPlanAreas(p).find(c => live.has(c)) || ''); if (!g.plans.includes(p)) g.plans.push(p); });
   daiHeads().forEach(h => _dplCovers(h).filter(c => /\d/.test(c)).forEach(c => { const g = grp(String(h.name || '').trim(), c); if (!g.parts.includes(c)) g.parts.push(c); }));
   const list = [...groups.values()].sort((x, y) => (x.hoa ? 0 : 1) - (y.hoa ? 0 : 1) || (x.hoa || (x.areas[0] || {}).areaCode || '').localeCompare(y.hoa || (y.areas[0] || {}).areaCode || ''));
-  const headed = list.filter(g => g.hoa);
-  const headsIn = headed.filter(g => g.plans.length);
+  const hs = daiPlanHeadStats();
   const notHead = latestPlans.filter(p => daiPlanWhoState(p) === 'other');
   const noHead = latestPlans.filter(p => !daiPlanHead(p).name);
 
@@ -431,9 +485,9 @@ function daiPlansOverviewHTML() {
 
   const kpis = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--space-md);margin-bottom:var(--space-xl);">
     ${_daiKPI(allPlans.length, 'Plans in the Hub', `${extra > 0 ? `${extra} earlier or duplicate version${extra === 1 ? '' : 's'}` : 'Every plan is the latest for its areas'}${unmatched.length ? `; ${unmatched.length} not matched to an area` : ''}`)}
-    ${_daiKPI(`${headsIn.length} of ${headed.length}`, 'Heads with a plan', daiHeads().length ? 'From the Heads list below' : 'From the Head of Area on each area')}
+    ${_daiKPI(`${hs.headsDone} of ${hs.headsTotal}`, 'Heads who have completed a plan', daiHeads().length ? 'Heads from the list below, then Heads of Area' : 'From the Head of Area on each area')}
+    ${_daiKPI(`${hs.codesDone} of ${hs.codesTotal}`, 'Areas covered by their Head\'s plan', 'A Head\'s plan counts for every area and course code they lead')}
     ${_daiKPI(notHead.length, 'Completed by someone other than the Head', noHead.length ? `${noHead.length} with no Head set` : 'Edit any plan to correct it')}
-    ${_daiKPI(`${got.length} of ${areas.length}`, 'Areas covered', 'A plan can cover several areas')}
     ${_daiKPI(qipYes, 'In the QIP and shared', 'Answered yes on the form')}
     ${_daiKPI(fixedTotal, 'Resources fixed', 'Listed by teams on their plans')}
     ${_daiKPI(concerns.length, 'Milestones needing attention', `At risk, missed, or past date with no status; ${upcoming.length} due in 14 days`)}
@@ -470,6 +524,7 @@ function daiPlansOverviewHTML() {
     + _dplHeadsEditorHTML()
     + (unmatched.length ? `${_dplH(3, 'Plans not matched to an area')}<p style="font-size:var(--text-sm);max-width:70ch;">The area answer on these plans names no area code the Hub has. Add the area, or check its code, then use "Check the Data folder" again.</p><ul style="margin:0 0 0 var(--space-lg);font-size:var(--text-sm);">${unmatched.map(p => `<li>"${_daiEsc(p.areaRaw || 'No area given')}", ${_daiEsc(daiPlanCompletedBy(p))} ${_daiFmtDate(p.dateCompleted) || _daiFmtDate(p.when)}</li>`).join('')}</ul>` : '')
     + bullet('Completed by someone other than the Head', notHead, p => `<li>${planAreas(p)}: completed by <strong>${_daiEsc(daiPlanCompletedBy(p))}</strong>, Head responsible <strong>${_daiEsc(daiPlanHead(p).name)}</strong>. Edit it in the table below if this is wrong.</li>`)
+    + (() => { const counted = new Set(hs.codes.map(c => c.code)); const left = areas.filter(a => !counted.has(a.areaCode)); return left.length ? `${_dplH(3, 'Areas not counted under any Head')}<p style="font-size:var(--text-sm);max-width:75ch;">These areas are left out of the Head counts: they have no Head of Area, or their Head of Area is on the Heads list without this code. Add the code to the right Head, or give the area a Head of Area.</p><p style="font-size:var(--text-sm);">${left.map(areaBtn).join(', ')}</p>` : ''; })()
     + bullet('Plans with no Head set', noHead, p => `<li>${planAreas(p)}: completed by ${_daiEsc(daiPlanCompletedBy(p) || 'not known')}. Add the Head to the Heads list, or edit the plan below.</li>`)
     + bullet('Milestones needing attention', concerns, x => `<li>${areaBtn(x.a)}: milestone ${x.m.n}${x.m.date ? ` (${_daiFmtDate(x.m.date)})` : ''}, <strong>${_daiEsc(x.state)}</strong>. ${_daiEsc(x.m.willBeTrue)}</li>`)
     + bullet('Milestones in the next 14 days', upcoming.sort((x, y) => x.days - y.days), x => `<li>${areaBtn(x.a)}: milestone ${x.m.n}, ${_daiFmtDate(x.m.date)}. ${_daiEsc(x.m.willBeTrue)}</li>`)

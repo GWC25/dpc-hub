@@ -1,4 +1,5 @@
-// DPC Hub · js/showcase.js · v1.3 · 30/11/26 · Resources created counts the same list as its report (logged resources plus DPC-created Library entries); the report filters by Library category and by where a resource went; scPeriod('week')
+// DPC Hub · js/showcase.js · v1.4 · 07/12/26 · Area Action Plans by Head: Heads who have completed a plan, and the areas their plans cover, each opening a report
+// v1.3 · 30/11/26 · Resources created counts the same list as its report (logged resources plus DPC-created Library entries); the report filters by Library category and by where a resource went; scPeriod('week')
 // v1.2 · 30/11/26 · every number opens a report of what is behind it (training, coaching, learning walks, resources with why and where they went, areas reached); confidence bars open the people behind them; chain of change redrawn as a flow; learner digital skills explained and clickable
 // v1.1 · 30/11/26 · chain of change: your own context line on each link and evidence behind every figure; confidence chart aligned, with the same-people comparison; every framework cell opens its records; a count of focus lines to review
 // v1.0 · 30/11/26 · new home page
@@ -296,6 +297,9 @@ function _scRender() {
   const fw = typeof FT_FRAMEWORKS !== 'undefined' ? scFrameworkGrid(nums.now.acts) : null;
   const focuses = _scFocuses().sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
   const areaTotal = _scAreas().length;
+  let plans = null;
+  try { plans = typeof daiPlanHeadStats === 'function' && typeof _daiStore === 'function' ? daiPlanHeadStats() : null; } catch (e) { plans = null; }
+  if (plans && !plans.headsTotal) plans = null;
 
   // Chain of change
   const lwNow = nums.now.acts.filter(a => a.activityType === 'learning-walk');
@@ -421,6 +425,14 @@ function _scRender() {
         ${stat(`${nums.now.areas}<span style="font-size:18px;color:var(--color-slate);"> of ${areaTotal}</span>`, 'Areas reached', _scChange(nums.now.areas, nums.prev && nums.prev.areas), 'areasreached')}
       </div>
     </section>
+    ${plans ? `<section aria-labelledby="sc-plans">
+      <h2 id="sc-plans" style="${_scH2}">DA&amp;I Area Action Plans</h2>
+      <p style="${_scSub}">A plan completed by a Head, or by anyone on their behalf, counts for every area they lead. Select a figure for the report behind it.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
+        ${stat(`${plans.headsDone}<span style="font-size:18px;color:var(--color-slate);"> of ${plans.headsTotal}</span>`, 'Heads who have completed a plan', `${plans.headsTotal - plans.headsDone} still to complete.`, 'planheads')}
+        ${stat(`${plans.codesDone}<span style="font-size:18px;color:var(--color-slate);"> of ${plans.codesTotal}</span>`, 'Areas covered by a plan', `Through their Head's plan. ${plans.codesTotal - plans.codesDone} not covered yet.`, 'planareas')}
+      </div>
+    </section>` : ''}
 
     <section aria-labelledby="sc-chain" style="${_scCard}">
       <h2 id="sc-chain" style="${_scH2}">The chain of change</h2>
@@ -671,6 +683,21 @@ function _scReport(kind, p, nums) {
     const missed = _scAreas().filter(a => !by[a.areaCode]).map(a => a.areaCode);
     _scOpenEvidence('Areas reached: ' + p.name, 'Areas with at least one logged activity in ' + period + '. Cross-college work without an area is not counted here.', rows,
       { lead: `<strong>${rows.length} of ${_scAreas().length} areas</strong> reached.${missed.length ? ` Not reached yet: ${_scEsc(missed.join(', '))}.` : ''}` });
+  } else if (kind === 'planheads' || kind === 'planareas') {
+    const st = typeof daiPlanHeadStats === 'function' ? daiPlanHeadStats() : null;
+    if (!st) return;
+    const by = pl => pl ? (typeof _dplInitials === 'function' ? _dplInitials(daiPlanCompletedBy(pl)) : '') || 'Not recorded' : '';
+    const how = 'Heads come from the Heads list on the DA&I progress page (Area Action Plans tab), and for any area not on that list, from the area\'s Head of Area. A Head on the Heads list leads exactly the area and course codes listed for them. A plan completed by the Head, or by anyone on their behalf, counts for every area and course code they lead. People are shown by initials.';
+    const open = [{ label: 'Open Area Action Plans', run: () => { try { _daiTab = 'plans'; } catch (e) { /* DA&I not loaded */ } navigateTo('dai'); } }];
+    if (kind === 'planheads') {
+      _scOpenEvidence('Heads who have completed an Area Action Plan', how,
+        st.heads.map(h => ({ Head: h.initials, 'Areas and course codes': h.codes.join(', '), Areas: String(h.codes.length), 'Plan completed': h.done ? 'Yes' : 'No', 'Completed by': by(h.plans[0]), Date: h.plans[0] ? _scDate(h.plans[0].dateCompleted || h.plans[0].when) : '' })),
+        { filters: ['Plan completed'], lead: `<strong>${st.headsDone} of ${st.headsTotal} Heads</strong> have completed a plan, covering ${st.codesDone} area${st.codesDone === 1 ? '' : 's'} and course codes.`, actions: open });
+    } else {
+      _scOpenEvidence('Areas covered by an Area Action Plan', how,
+        st.codes.map(c => ({ Code: c.code, Area: c.name, Head: c.initials, Covered: c.done ? 'Yes' : 'No' })),
+        { filters: ['Covered', 'Head'], lead: `<strong>${st.codesDone} of ${st.codesTotal} areas and course codes</strong> are covered by their Head's plan.`, actions: open });
+    }
   } else if (kind === 'dsscored') {
     const rows = _scAreas().filter(a => a.ragDimensions && a.ragDimensions.digitalSkillsAssessment && a.ragDimensions.digitalSkillsAssessment.score)
       .map(a => ({ Area: a.areaCode, Name: a.areaName || '', Score: a.ragDimensions.digitalSkillsAssessment.score + ' of 5', Rationale: String(a.ragDimensions.digitalSkillsAssessment.rationale || '').slice(0, 220) }));
