@@ -1,4 +1,5 @@
-// DPC Hub · js/showcase.js · v1.4 · 07/12/26 · Area Action Plans by Head: Heads who have completed a plan, and the areas their plans cover, each opening a report
+// DPC Hub · js/showcase.js · v1.5 · 07/12/26 · Heads report flags Heads to check
+// v1.4 · 07/12/26 · Area Action Plans by Head: Heads who have completed a plan, and the areas their plans cover, each opening a report
 // v1.3 · 30/11/26 · Resources created counts the same list as its report (logged resources plus DPC-created Library entries); the report filters by Library category and by where a resource went; scPeriod('week')
 // v1.2 · 30/11/26 · every number opens a report of what is behind it (training, coaching, learning walks, resources with why and where they went, areas reached); confidence bars open the people behind them; chain of change redrawn as a flow; learner digital skills explained and clickable
 // v1.1 · 30/11/26 · chain of change: your own context line on each link and evidence behind every figure; confidence chart aligned, with the same-people comparison; every framework cell opens its records; a count of focus lines to review
@@ -686,13 +687,15 @@ function _scReport(kind, p, nums) {
   } else if (kind === 'planheads' || kind === 'planareas') {
     const st = typeof daiPlanHeadStats === 'function' ? daiPlanHeadStats() : null;
     if (!st) return;
+    const ck = typeof daiPlanHeadChecks === 'function' ? daiPlanHeadChecks() : { clashes: [], twins: [] };
+    const chk = ck.clashes.length + ck.twins.length;
     const by = pl => pl ? (typeof _dplInitials === 'function' ? _dplInitials(daiPlanCompletedBy(pl)) : '') || 'Not recorded' : '';
     const how = 'Heads come from the Heads list on the DA&I progress page (Area Action Plans tab), and for any area not on that list, from the area\'s Head of Area. A Head on the Heads list leads exactly the area and course codes listed for them. A plan completed by the Head, or by anyone on their behalf, counts for every area and course code they lead. People are shown by initials.';
     const open = [{ label: 'Open Area Action Plans', run: () => { try { _daiTab = 'plans'; } catch (e) { /* DA&I not loaded */ } navigateTo('dai'); } }];
     if (kind === 'planheads') {
       _scOpenEvidence('Heads who have completed an Area Action Plan', how,
         st.heads.map(h => ({ Head: h.initials, 'Areas and course codes': h.codes.join(', '), Areas: String(h.codes.length), 'Plan completed': h.done ? 'Yes' : 'No', 'Completed by': by(h.plans[0]), Date: h.plans[0] ? _scDate(h.plans[0].dateCompleted || h.plans[0].when) : '' })),
-        { filters: ['Plan completed'], lead: `<strong>${st.headsDone} of ${st.headsTotal} Heads</strong> have completed a plan, covering ${st.codesDone} area${st.codesDone === 1 ? '' : 's'} and course codes.`, actions: open });
+        { filters: ['Plan completed'], lead: `<strong>${st.headsDone} of ${st.headsTotal} Heads</strong> have completed a plan, covering ${st.codesDone} area${st.codesDone === 1 ? '' : 's'} and course codes.${chk ? ` <strong style="color:#92400E;">${chk} Head${chk === 1 ? '' : 's'} to check</strong> on the Area plans tab (a code on two Heads, or one person counted twice).` : ''}`, actions: open });
     } else {
       _scOpenEvidence('Areas covered by an Area Action Plan', how,
         st.codes.map(c => ({ Code: c.code, Area: c.name, Head: c.initials, Covered: c.done ? 'Yes' : 'No' })),

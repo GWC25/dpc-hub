@@ -1,4 +1,5 @@
-// DPC Hub · js/dai-plans.js · v1.5 · 07/12/26 · one Head map for every count and view; a plan counts for the Head of every area it names; area codes written on a plan beat the import match (EEY300 was matched to HBH); joint Heads (A / B) recognised; check table of how each plan was counted
+// DPC Hub · js/dai-plans.js · v1.6 · 07/12/26 · a code on two Heads counts once (Head with most codes wins); checks for codes on two Heads and for one person counted as two Heads, on the plans tab, the Heads list and the Home report
+// v1.5 · 07/12/26 · one Head map for every count and view; a plan counts for the Head of every area it names; area codes written on a plan beat the import match (EEY300 was matched to HBH); joint Heads (A / B) recognised; check table of how each plan was counted
 // v1.4 · 07/12/26 · Heads register (heads of faculty covering several areas or course codes such as CON600); plans grouped by Head; each plan shows who completed it and the Head responsible, both editable, flagged when not the Head
 // v1.3 · 02/12/26 · a plan naming several areas shows on each of them; overview grouped by Head of Area, counting plans, Heads of Area and areas separately; unmatched plans listed
 // v1.2 · 01/12/26 · plans approved from Claude notes (## Plan: blocks) save here too; shows what the team told us and named priorities
@@ -43,9 +44,28 @@ function _dplStore() {
 // A course code (letters then numbers) beats a whole area code.
 function daiHeads() { return _dplStore().heads; }
 function _dplCovers(h) { return (h.covers || []).map(c => String(c).trim().toUpperCase()).filter(Boolean); }
+// A code listed for more than one Head belongs to the Head who leads the
+// most codes (a head of faculty over a single-area Head); a tie goes to
+// the Head added last. daiPlanHeadChecks() reports every such clash.
+function _dplOwners() {
+  const owner = new Map(), all = new Map();
+  daiHeads().forEach((h, i) => {
+    const n = String(h.name || '').trim();
+    if (!n) return;
+    const cs = _dplCovers(h);
+    cs.forEach(c => {
+      if (!all.has(c)) all.set(c, []);
+      all.get(c).push(n);
+      const cur = owner.get(c);
+      if (!cur || cs.length >= cur.size) owner.set(c, { h, name: n, size: cs.length, i });
+    });
+  });
+  return { owner, all };
+}
 function daiHeadForCode(code) {
   const c = String(code || '').trim().toUpperCase();
-  return c ? daiHeads().find(h => _dplCovers(h).includes(c)) || null : null;
+  const o = c ? _dplOwners().owner.get(c) : null;
+  return o ? o.h : null;
 }
 // One map, code -> Head, used by every count and view so they agree.
 // Register codes first (exact lists); then each remaining area's Head of
@@ -53,7 +73,7 @@ function daiHeadForCode(code) {
 function _dplCodeHeadMap() {
   const m = new Map();
   const reg = daiHeads().map(h => String(h.name || '').trim()).filter(Boolean);
-  daiHeads().forEach(h => _dplCovers(h).forEach(c => { if (!m.has(c) && String(h.name || '').trim()) m.set(c, String(h.name).trim()); }));
+  _dplOwners().owner.forEach((o, c) => m.set(c, o.name));
   _daiAreaList().forEach(a => {
     if (m.has(a.areaCode)) return;
     const n = String(a.hoaName || '').trim();
@@ -156,6 +176,24 @@ function daiPlanHeadStats() {
 // The Head whose plan covers an area that has no plan of its own.
 function daiPlanCoveringHead(areaCode) {
   return daiPlanHeadStats().heads.find(h => h.done && h.codes.includes(areaCode)) || null;
+}
+
+// Things that make the Head counts wrong, for Graeme to put right:
+//   clashes: a code listed for more than one Head (and who it counts for)
+//   twins:   two Heads who look like the same person (same name, same
+//            initials, or one of the people in a joint Head), so one
+//            person is counted as two Heads
+function daiPlanHeadChecks() {
+  const { owner, all } = _dplOwners();
+  const clashes = [...all.entries()].filter(([, ns]) => new Set(ns.map(n => _daiNameKey(n) || n)).size > 1)
+    .map(([code, ns]) => ({ code, heads: [...new Set(ns)], countedFor: owner.get(code).name }));
+  const hs = daiPlanHeadStats().heads, twins = [];
+  for (let i = 0; i < hs.length; i++) for (let j = i + 1; j < hs.length; j++) {
+    const a = hs[i], b = hs[j];
+    const sameInit = a.initials && a.initials === b.initials;
+    if (sameInit || _dplSamePerson(a.name, b.name)) twins.push({ a, b, why: sameInit ? 'same initials' : 'share a person' });
+  }
+  return { clashes, twins };
 }
 
 // Heads from each area's Head of Area field, as a starting register.
@@ -439,16 +477,30 @@ function daiPlansWire(root, rerender) {
 let _dplOpenHeads = false; // keep the Heads editor open after a save
 let _dplBlankRow = false;  // show one empty row for a new Head
 
+function _dplChecksHTML() {
+  const { clashes, twins } = daiPlanHeadChecks();
+  if (!clashes.length && !twins.length) return '';
+  const ini = n => _daiEsc(_dplInitials(n) || n);
+  return `<section aria-labelledby="dpl-chk-h" style="border:2px solid var(--color-amber);border-radius:var(--radius-md);padding:var(--space-md);margin:var(--space-md) 0;background:var(--color-amber-lt);">
+    <h3 id="dpl-chk-h" style="font-size:var(--text-lg);font-weight:var(--font-bold);color:#7A4B00;margin:0 0 var(--space-xs);">Check these Heads (${clashes.length + twins.length})</h3>
+    <p style="font-size:var(--text-sm);max-width:75ch;margin:0 0 var(--space-xs);">These change the Head counts. Fix them in "Heads and what they lead" below.</p>
+    <ul style="margin:0 0 0 var(--space-lg);font-size:var(--text-sm);">
+      ${clashes.map(c => `<li><strong>${_daiEsc(c.code)}</strong> is listed for ${c.heads.map(ini).join(' and ')}. It counts once, for <strong>${ini(c.countedFor)}</strong> (the Head who leads the most codes). Remove it from the other row.</li>`).join('')}
+      ${twins.map(t => `<li><strong>${ini(t.a.name)}</strong> (${_daiEsc(t.a.codes.join(', ') || 'no codes')}) and <strong>${ini(t.b.name)}</strong> (${_daiEsc(t.b.codes.join(', ') || 'no codes')}) ${t.why === 'same initials' ? 'have the same initials' : 'share a person'}, so they count as two Heads. If they are one Head, put all their codes on one row in the Heads list.</li>`).join('')}
+    </ul></section>`;
+}
 function _dplHeadsEditorHTML() {
   const heads = daiHeads();
   const rows = heads.concat(_dplBlankRow || !heads.length ? [{ name: '', covers: [] }] : []);
   const live = new Set(_daiAreaList().map(a => a.areaCode));
   const odd = c => !live.has(c) && !(/\d/.test(c) && live.has(c.replace(/\d+$/, '')));
+  const own = _dplOwners().owner;
   const tr = rows.map((h, i) => {
     const unknown = _dplCovers(h).filter(odd);
+    const lost = _dplCovers(h).filter(c => { const o = own.get(c); return o && (_daiNameKey(o.name) || o.name) !== (_daiNameKey(h.name) || h.name); });
     return `<tr data-dpl-head-row>
       ${_daiTd(`<label class="sr-only" for="dpl-hn-${i}">Head ${i + 1} name or initials</label><input id="dpl-hn-${i}" type="text" class="form-input" value="${_daiEsc(h.name || '')}" data-dpl-head-name autocomplete="off" style="min-height:36px;font-size:var(--text-sm);max-width:200px;">`)}
-      ${_daiTd(`<label class="sr-only" for="dpl-hc-${i}">Head ${i + 1} area and course codes</label><input id="dpl-hc-${i}" type="text" class="form-input" value="${_daiEsc(_dplCovers(h).join(', '))}" data-dpl-head-covers autocomplete="off" aria-describedby="dpl-heads-help" style="min-height:36px;font-size:var(--text-sm);min-width:260px;">${unknown.length ? `<br><span style="font-size:var(--text-xs);color:var(--color-red);">Not an area in the Hub: ${unknown.map(_daiEsc).join(', ')}</span>` : ''}`)}
+      ${_daiTd(`<label class="sr-only" for="dpl-hc-${i}">Head ${i + 1} area and course codes</label><input id="dpl-hc-${i}" type="text" class="form-input" value="${_daiEsc(_dplCovers(h).join(', '))}" data-dpl-head-covers autocomplete="off" aria-describedby="dpl-heads-help" style="min-height:36px;font-size:var(--text-sm);min-width:260px;">${unknown.length ? `<br><span style="font-size:var(--text-xs);color:var(--color-red);">Not an area in the Hub: ${unknown.map(_daiEsc).join(', ')}</span>` : ''}${lost.length ? `<br><span style="font-size:var(--text-xs);color:var(--color-red);">Also on another Head's row, counted there: ${lost.map(c => `${_daiEsc(c)} (${_daiEsc(_dplInitials(own.get(c).name))})`).join(', ')}</span>` : ''}`)}
       ${_daiTd(h.name || _dplCovers(h).length ? `<button type="button" class="btn btn--secondary" data-dpl-head-del="${i}" style="min-height:36px;">Remove<span class="sr-only"> ${_daiEsc(h.name || 'this Head')}</span></button>` : '')}
     </tr>`;
   });
@@ -539,6 +591,7 @@ function daiPlansOverviewHTML() {
   return kpis
     + _dplHeadDatalist()
     + `<p id="dpl-ov-msg" role="status" aria-live="polite" style="font-size:var(--text-sm);color:var(--color-teal);min-height:1.5em;"></p>`
+    + _dplChecksHTML()
     + _dplHeadsEditorHTML()
     + (unmatched.length ? `${_dplH(3, 'Plans not matched to an area')}<p style="font-size:var(--text-sm);max-width:70ch;">The area answer on these plans names no area code the Hub has. Add the area, or check its code, then use "Check the Data folder" again.</p><ul style="margin:0 0 0 var(--space-lg);font-size:var(--text-sm);">${unmatched.map(p => `<li>"${_daiEsc(p.areaRaw || 'No area given')}", ${_daiEsc(daiPlanCompletedBy(p))} ${_daiFmtDate(p.dateCompleted) || _daiFmtDate(p.when)}</li>`).join('')}</ul>` : '')
     + bullet('Completed by someone other than the Head', notHead, p => `<li>${planAreas(p)}: completed by <strong>${_daiEsc(daiPlanCompletedBy(p))}</strong>, Head responsible <strong>${_daiEsc(daiPlanHead(p).name)}</strong>. Edit it in the table below if this is wrong.</li>`)
