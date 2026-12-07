@@ -1,4 +1,5 @@
-// DPC Hub · js/dai-plans.js · v1.4 · 07/12/26 · Heads register (heads of faculty covering several areas or course codes such as CON600); plans grouped by Head; each plan shows who completed it and the Head responsible, both editable, flagged when not the Head
+// DPC Hub · js/dai-plans.js · v1.5 · 07/12/26 · one Head map for every count and view; a plan counts for the Head of every area it names; area codes written on a plan beat the import match (EEY300 was matched to HBH); joint Heads (A / B) recognised; check table of how each plan was counted
+// v1.4 · 07/12/26 · Heads register (heads of faculty covering several areas or course codes such as CON600); plans grouped by Head; each plan shows who completed it and the Head responsible, both editable, flagged when not the Head
 // v1.3 · 02/12/26 · a plan naming several areas shows on each of them; overview grouped by Head of Area, counting plans, Heads of Area and areas separately; unmatched plans listed
 // v1.2 · 01/12/26 · plans approved from Claude notes (## Plan: blocks) save here too; shows what the team told us and named priorities
 // v1.1 · 09/11/26 · evidence on actions, milestones and the plan (dai-evidence.js); evidence count in the overview
@@ -46,41 +47,68 @@ function daiHeadForCode(code) {
   const c = String(code || '').trim().toUpperCase();
   return c ? daiHeads().find(h => _dplCovers(h).includes(c)) || null : null;
 }
-function daiHeadNameForArea(areaCode) {
-  const h = daiHeadForCode(areaCode);
-  if (h) return String(h.name || '').trim();
-  const a = _daiAreaList().find(x => x.areaCode === areaCode);
-  return a ? String(a.hoaName || '').trim() : '';
+// One map, code -> Head, used by every count and view so they agree.
+// Register codes first (exact lists); then each remaining area's Head of
+// Area, unless that person is on the register (their list is exact).
+function _dplCodeHeadMap() {
+  const m = new Map();
+  const reg = daiHeads().map(h => String(h.name || '').trim()).filter(Boolean);
+  daiHeads().forEach(h => _dplCovers(h).forEach(c => { if (!m.has(c) && String(h.name || '').trim()) m.set(c, String(h.name).trim()); }));
+  _daiAreaList().forEach(a => {
+    if (m.has(a.areaCode)) return;
+    const n = String(a.hoaName || '').trim();
+    if (!n || reg.some(r => _daiNameKey(r) === _daiNameKey(n))) return;
+    m.set(a.areaCode, n);
+  });
+  return m;
 }
+function daiHeadNameForArea(areaCode) { return _dplCodeHeadMap().get(areaCode) || ''; }
 const _dplCourseCodes = raw => [...new Set((String(raw == null ? '' : raw).match(/\b[A-Za-z]{2,4}\d{2,4}\b/g) || []).map(t => t.toUpperCase()))];
 function _dplId(p) { return p.importId || p.key || daiPlanKey(p); }
 function _dplWho(p) { return _dplStore().planWho[_dplId(p)] || {}; }
 function daiPlanCompletedBy(p) { return _dplWho(p).completedBy || p.name || p.hoaInitials || ''; }
-// { name, how }: how is 'set' (Graeme chose), 'course' (course code on the
-// plan), 'area' (Head of the area) or '' (no Head known).
-function daiPlanHead(p) {
+// Every Head a plan counts for. A course code on the register (CON600)
+// goes to its Head and stands in for its area; every other area the plan
+// names goes to that area's Head. Graeme's own choice replaces all this.
+function daiPlanHeadNames(p) {
   const w = _dplWho(p);
-  if (w.head) return { name: w.head, how: 'set' };
-  for (const t of _dplCourseCodes(p.areaRaw)) { const h = daiHeadForCode(t); if (h) return { name: String(h.name || '').trim(), how: 'course' }; }
-  for (const c of daiPlanAreas(p)) { const n = daiHeadNameForArea(c); if (n) return { name: n, how: 'area' }; }
-  return { name: '', how: '' };
+  if (w.head) return [w.head];
+  const map = _dplCodeHeadMap(), out = [], handled = new Set();
+  _dplCourseCodes(p.areaRaw).forEach(t => { const h = daiHeadForCode(t); if (h && String(h.name || '').trim()) { out.push(String(h.name).trim()); handled.add(t.replace(/\d+$/, '')); } });
+  daiPlanAreas(p).forEach(c => { if (!handled.has(c) && map.get(c)) out.push(map.get(c)); });
+  return [...new Set(out)];
+}
+// { name, names, how }: how is 'set' (Graeme chose), 'course' (a course
+// code on the plan), 'area' (Head of the area) or '' (no Head known).
+function daiPlanHead(p) {
+  const names = daiPlanHeadNames(p);
+  const how = _dplWho(p).head ? 'set' : !names.length ? '' : _dplCourseCodes(p.areaRaw).some(t => daiHeadForCode(t)) ? 'course' : 'area';
+  return { name: names.join(' and '), names, how };
 }
 function _dplInitials(v) {
   const s = String(v || '').trim();
   if (/^[A-Z]{1,4}$/.test(s)) return s;
-  return s.split(/[\s.-]+/).filter(Boolean).map(w => w[0].toUpperCase()).join('');
+  if (/^[A-Z]{1,4}(\s*[\/&+,]\s*[A-Z]{1,4})+$/.test(s)) return s.replace(/\s+/g, '');
+  return s.split(/[\s.-]+/).filter(Boolean).map(w => w === '/' || w === '&' ? w : w[0].toUpperCase()).join('');
+}
+// A joint Head ("Jenna Ratcliffe / Rachael Moger", "JC/EN", "A and B")
+// is each of its people.
+const _dplPeople = v => String(v || '').split(/\s*(?:\/|&|\+|,|;|\band\b)\s*/i).map(x => x.trim()).filter(Boolean);
+function _dplOnePerson(a, b) {
+  if (_daiNameKey(a) && _daiNameKey(a) === _daiNameKey(b)) return true;
+  const x = _dplInitials(a), y = _dplInitials(b);
+  return x.length >= 2 && x === y;
 }
 function _dplSamePerson(a, b) {
   if (!a || !b) return false;
   if (_daiNameKey(a) === _daiNameKey(b)) return true;
-  const x = _dplInitials(a), y = _dplInitials(b);
-  return x.length >= 2 && x === y;
+  return _dplPeople(a).some(x => _dplPeople(b).some(y => _dplOnePerson(x, y)));
 }
-// 'head' (the Head completed it), 'other' (someone else did) or 'unknown'.
+// 'head' (a Head it counts for completed it), 'other' or 'unknown'.
 function daiPlanWhoState(p) {
-  const by = daiPlanCompletedBy(p), head = daiPlanHead(p).name;
-  if (!by || !head) return 'unknown';
-  return _dplSamePerson(by, head) ? 'head' : 'other';
+  const by = daiPlanCompletedBy(p), names = daiPlanHead(p).names;
+  if (!by || !names.length) return 'unknown';
+  return names.some(n => _dplSamePerson(by, n)) ? 'head' : 'other';
 }
 function _dplSetWho(id, patch) {
   const w = _dplStore().planWho;
@@ -91,51 +119,39 @@ function _dplSetWho(id, patch) {
 }
 // ── Plans counted by Head (December 2026) ─────────────────────
 // A plan completed by anyone under a Head counts for every area and
-// course code that Head leads. A Head in the Heads register leads exactly
-// the codes listed there (RH: CON200, CTC, BUI, EMV300). Areas that no
-// register Head covers fall back to the area's Head of Area field, and a
-// Head who is only on the areas (not in the register) leads those areas.
+// course code that Head leads, and a plan naming several areas counts for
+// each of their Heads. Heads and their codes come from _dplCodeHeadMap,
+// the same map the Area plans tab groups by.
 // Returns { heads: [{ name, initials, codes, done, plans }], headsTotal,
-//   headsDone, codesTotal, codesDone, codes: [{ code, name, head, done }] }
+//   headsDone, codesTotal, codesDone, codes: [{ code, name, head, done }],
+//   unheaded: plans that count for no Head }
 function daiPlanHeadStats() {
   const heads = new Map();
-  const add = (name, code, fromRegister) => {
-    const n = String(name || '').trim();
-    if (!n) return null;
+  const unit = n => {
     const k = _daiNameKey(n) || n;
-    if (!heads.has(k)) heads.set(k, { name: n, initials: _dplInitials(n), codes: [], done: false, plans: [], fromRegister: !!fromRegister });
-    const h = heads.get(k);
-    if (fromRegister) h.fromRegister = true;
-    if (code && !h.codes.includes(code)) h.codes.push(code);
-    return h;
+    if (!heads.has(k)) heads.set(k, { name: n, initials: _dplInitials(n), codes: [], done: false, plans: [] });
+    return heads.get(k);
   };
-  daiHeads().forEach(h => { add(h.name, null, true); _dplCovers(h).forEach(c => add(h.name, c, true)); });
-  _daiAreaList().slice().sort((a, b) => a.areaCode.localeCompare(b.areaCode)).forEach(a => {
-    if (daiHeadForCode(a.areaCode)) return;
-    const n = String(a.hoaName || '').trim();
-    if (!n) return;
-    const k = _daiNameKey(n) || n;
-    if (heads.has(k) && heads.get(k).fromRegister) return; // register lists are exact
-    add(n, a.areaCode, false);
-  });
+  daiHeads().forEach(h => { if (String(h.name || '').trim()) unit(String(h.name).trim()); });
+  _dplCodeHeadMap().forEach((n, c) => { const h = unit(n); if (!h.codes.includes(c)) h.codes.push(c); });
   const list = [...heads.values()];
-  const find = name => list.find(h => _dplSamePerson(h.name, name)) || null;
+  // Exact name first, then the same person (initials, joint Heads).
+  const find = n => list.find(h => (_daiNameKey(h.name) || h.name) === (_daiNameKey(n) || n)) || list.find(h => _dplSamePerson(h.name, n)) || null;
+  const unheaded = [];
   _dplStore().plans.forEach(p => {
-    const h = find(daiPlanHead(p).name);
-    if (h) { h.done = true; h.plans.push(p); }
+    const hit = daiPlanHeadNames(p).map(find).filter(Boolean);
+    if (!hit.length) { unheaded.push(p); return; }
+    hit.forEach(h => { h.done = true; if (!h.plans.includes(p)) h.plans.push(p); });
   });
-  list.forEach(h => h.plans.sort((a, b) => String(b.dateCompleted || b.when || '').localeCompare(String(a.dateCompleted || a.when || ''))));
+  list.forEach(h => { h.codes.sort(); h.plans.sort((a, b) => String(b.dateCompleted || b.when || '').localeCompare(String(a.dateCompleted || a.when || ''))); });
   list.sort((a, b) => (b.done - a.done) || a.name.localeCompare(b.name));
   const names = new Map(_daiAreaList().map(a => [a.areaCode, a.areaName]));
   const codes = [];
-  list.forEach(h => h.codes.forEach(c => {
-    if (codes.some(x => x.code === c)) return;
-    codes.push({ code: c, name: names.get(c) || names.get(c.replace(/\d+$/, '')) || '', head: h.name, initials: h.initials, done: h.done });
-  }));
+  list.forEach(h => h.codes.forEach(c => codes.push({ code: c, name: names.get(c) || names.get(c.replace(/\d+$/, '')) || '', head: h.name, initials: h.initials, done: h.done })));
   codes.sort((a, b) => a.code.localeCompare(b.code));
   const counted = list.filter(h => h.codes.length || h.done);
   return { heads: counted, headsTotal: counted.length, headsDone: counted.filter(h => h.done).length,
-    codes, codesTotal: codes.length, codesDone: codes.filter(c => c.done).length };
+    codes, codesTotal: codes.length, codesDone: codes.filter(c => c.done).length, unheaded };
 }
 // The Head whose plan covers an area that has no plan of its own.
 function daiPlanCoveringHead(areaCode) {
@@ -204,13 +220,15 @@ function daiPlanSave(fresh) {
   return fresh.length;
 }
 
-// Every area a plan covers: the area it was matched to on import, plus
-// any other area code named in the "Curriculum area and code" answer.
+// Every area a plan covers. December 2026: the area codes written in the
+// "Curriculum area and code" answer win (EEY300 is EEY), so a plan matched
+// to the wrong area on import still lands on the areas it names. The area
+// it was matched to on import is used only when the answer names none.
 function daiPlanAreas(p) {
   if (Array.isArray(p.areaCodes) && p.areaCodes.length) return p.areaCodes;
-  const out = p.areaCode ? [p.areaCode] : [];
-  (typeof daiAreaCodesIn === 'function' ? daiAreaCodesIn(p.areaRaw) : []).forEach(c => { if (!out.includes(c)) out.push(c); });
-  return out;
+  const named = typeof daiAreaCodesIn === 'function' ? daiAreaCodesIn(p.areaRaw) : [];
+  if (named.length) return named;
+  return p.areaCode ? [p.areaCode] : [];
 }
 function _dplForArea(areaCode) {
   return _dplStore().plans.filter(p => daiPlanAreas(p).includes(areaCode)).sort((a, b) => (b.when || '').localeCompare(a.when || ''));
@@ -456,21 +474,22 @@ function daiPlansOverviewHTML() {
   // Distinct plans that are the latest for at least one area.
   const latestPlans = [...new Set(got.map(x => x.p))];
 
-  // Groups by Head: areas from the Heads register or the area's Head of
-  // Area; plans by their Head responsible; course codes from the register.
-  const groups = new Map();
-  const grp = (name, fallbackCode) => {
-    const k = name ? 'hoa:' + _daiNameKey(name) : 'area:' + fallbackCode;
-    if (!groups.has(k)) groups.set(k, { key: k, hoa: name, areas: [], plans: [], parts: [] });
-    return groups.get(k);
-  };
-  areas.slice().sort((a, b) => a.areaCode.localeCompare(b.areaCode)).forEach(a => grp(daiHeadNameForArea(a.areaCode), a.areaCode).areas.push(a));
-  latestPlans.forEach(p => { const g = grp(daiPlanHead(p).name, daiPlanAreas(p).find(c => live.has(c)) || ''); if (!g.plans.includes(p)) g.plans.push(p); });
-  daiHeads().forEach(h => _dplCovers(h).filter(c => /\d/.test(c)).forEach(c => { const g = grp(String(h.name || '').trim(), c); if (!g.parts.includes(c)) g.parts.push(c); }));
-  const list = [...groups.values()].sort((x, y) => (x.hoa ? 0 : 1) - (y.hoa ? 0 : 1) || (x.hoa || (x.areas[0] || {}).areaCode || '').localeCompare(y.hoa || (y.areas[0] || {}).areaCode || ''));
+  // Groups come from daiPlanHeadStats, the same count as Home, so the
+  // table, the headline figures and the Home report always agree.
   const hs = daiPlanHeadStats();
+  const latestSet = new Set(latestPlans);
+  const byCode = new Map(areas.map(a => [a.areaCode, a]));
+  const list = hs.heads.map(h => ({
+    hoa: h.name, done: h.done,
+    areas: h.codes.filter(c => byCode.has(c)).map(c => byCode.get(c)),
+    parts: h.codes.filter(c => !byCode.has(c)),
+    plans: h.plans.filter(p => latestSet.has(p)).length ? h.plans.filter(p => latestSet.has(p)) : h.plans.slice(0, 1),
+  }));
+  const counted = new Set(hs.codes.map(c => c.code));
+  const loose = { hoa: '', done: false, areas: areas.filter(a => !counted.has(a.areaCode)).sort((x, y) => x.areaCode.localeCompare(y.areaCode)), parts: [], plans: hs.unheaded.filter(p => latestSet.has(p)) };
+  if (loose.areas.length || loose.plans.length) list.push(loose);
   const notHead = latestPlans.filter(p => daiPlanWhoState(p) === 'other');
-  const noHead = latestPlans.filter(p => !daiPlanHead(p).name);
+  const noHead = latestPlans.filter(p => !daiPlanHead(p).names.length);
 
   const qipYes = latestPlans.filter(p => /^\s*yes/i.test(p.qip || '')).length;
   const fixedTotal = latestPlans.reduce((n, p) => n + p.fixed.length, 0);
@@ -507,8 +526,7 @@ function daiPlansOverviewHTML() {
   const whoCell = p => { if (!whoIdx.has(p)) whoIdx.set(p, 'o' + (idx++)); return _dplWhoCell(p, whoIdx.get(p)); };
   const tRows = list.map(g => {
     const plans = g.plans;
-    const partHas = c => plans.some(p => _dplCourseCodes(p.areaRaw).includes(c));
-    const codes = g.areas.map(a => codeBtn(a, !!daiPlanLatest(a.areaCode))).concat(g.parts.map(c => `<strong>${_daiEsc(c)}</strong>${partHas(c) ? '' : ' <span style="color:var(--color-red);">(no plan)</span>'}`)).join(', ') || '<span style="color:var(--color-muted);">Set by you on a plan</span>';
+    const codes = g.areas.map(a => codeBtn(a, g.done || !!daiPlanLatest(a.areaCode))).concat(g.parts.map(c => `<strong>${_daiEsc(c)}</strong>${g.done ? '' : ' <span style="color:var(--color-red);">(no plan)</span>'}`)).join(', ') || '<span style="color:var(--color-muted);">Set by you on a plan</span>';
     const who = `<strong>${_daiEsc(g.hoa || 'No Head set')}</strong>`;
     const ev = g.areas.reduce((n, a) => n + evCount(a.areaCode), 0);
     if (!plans.length) return `<tr>${_daiTd(who)}${_daiTd(codes)}${_daiTd('<strong>Not submitted</strong>')}${_daiTd('')}${_daiTd('')}${_daiTd('')}${_daiTd('')}${_daiTd(ev || '')}${_daiTd('')}${_daiTd('')}</tr>`;
@@ -525,6 +543,16 @@ function daiPlansOverviewHTML() {
     + (unmatched.length ? `${_dplH(3, 'Plans not matched to an area')}<p style="font-size:var(--text-sm);max-width:70ch;">The area answer on these plans names no area code the Hub has. Add the area, or check its code, then use "Check the Data folder" again.</p><ul style="margin:0 0 0 var(--space-lg);font-size:var(--text-sm);">${unmatched.map(p => `<li>"${_daiEsc(p.areaRaw || 'No area given')}", ${_daiEsc(daiPlanCompletedBy(p))} ${_daiFmtDate(p.dateCompleted) || _daiFmtDate(p.when)}</li>`).join('')}</ul>` : '')
     + bullet('Completed by someone other than the Head', notHead, p => `<li>${planAreas(p)}: completed by <strong>${_daiEsc(daiPlanCompletedBy(p))}</strong>, Head responsible <strong>${_daiEsc(daiPlanHead(p).name)}</strong>. Edit it in the table below if this is wrong.</li>`)
     + (() => { const counted = new Set(hs.codes.map(c => c.code)); const left = areas.filter(a => !counted.has(a.areaCode)); return left.length ? `${_dplH(3, 'Areas not counted under any Head')}<p style="font-size:var(--text-sm);max-width:75ch;">These areas are left out of the Head counts: they have no Head of Area, or their Head of Area is on the Heads list without this code. Add the code to the right Head, or give the area a Head of Area.</p><p style="font-size:var(--text-sm);">${left.map(areaBtn).join(', ')}</p>` : ''; })()
+    + (() => {
+      const rowsA = latestPlans.slice().sort((x, y) => String(x.areaRaw || '').localeCompare(String(y.areaRaw || ''))).map(p => {
+        const h = daiPlanHead(p), st = daiPlanWhoState(p);
+        const moved = p.areaCode && !daiPlanAreas(p).includes(p.areaCode);
+        return `<tr>${_daiTd(`${_daiEsc(p.areaRaw || 'No area given')}<br><span style="color:var(--color-muted);">${_daiFmtDate(p.dateCompleted) || _daiFmtDate(p.when) || 'Undated'}</span>`)}${_daiTd(_daiEsc(daiPlanAreas(p).join(', ') || 'None') + (moved ? `<br><span style="font-size:var(--text-xs);">Was matched to ${_daiEsc(p.areaCode)} on import; the codes written on the plan are used instead.</span>` : ''))}${_daiTd(h.names.length ? h.names.map(n => `<strong>${_daiEsc(n)}</strong>`).join('<br>') + (h.how === 'set' ? '<br><span style="color:var(--color-muted);">set by you</span>' : '') : '<strong style="color:var(--color-red);">No Head</strong>')}${_daiTd(_daiEsc(daiPlanCompletedBy(p) || 'Not recorded'))}${_daiTd(st === 'head' ? 'Yes' : st === 'other' ? '<strong style="color:var(--color-red);">No</strong>' : 'Not known')}</tr>`;
+      });
+      return rowsA.length ? `<details style="margin:var(--space-lg) 0;"><summary style="cursor:pointer;font-weight:var(--font-bold);color:var(--color-navy);min-height:24px;">Check how each plan was counted (${rowsA.length})</summary>
+        <p style="font-size:var(--text-sm);max-width:75ch;margin:var(--space-sm) 0;">Each plan counts for the Head of every area or course code it names. A course code on the Heads list (CON600) goes to its Head instead of its area. If a row is wrong, change the Heads list or use Edit on the plan in the table below.</p>
+        ${_daiTable('How each Area Action Plan was counted', ['Plan (area as written)', 'Areas it names', 'Counts for Head', 'Completed by', 'By a Head it counts for'], rowsA, 900)}</details>` : '';
+    })()
     + bullet('Plans with no Head set', noHead, p => `<li>${planAreas(p)}: completed by ${_daiEsc(daiPlanCompletedBy(p) || 'not known')}. Add the Head to the Heads list, or edit the plan below.</li>`)
     + bullet('Milestones needing attention', concerns, x => `<li>${areaBtn(x.a)}: milestone ${x.m.n}${x.m.date ? ` (${_daiFmtDate(x.m.date)})` : ''}, <strong>${_daiEsc(x.state)}</strong>. ${_daiEsc(x.m.willBeTrue)}</li>`)
     + bullet('Milestones in the next 14 days', upcoming.sort((x, y) => x.days - y.days), x => `<li>${areaBtn(x.a)}: milestone ${x.m.n}, ${_daiFmtDate(x.m.date)}. ${_daiEsc(x.m.willBeTrue)}</li>`)
