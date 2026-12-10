@@ -1,6 +1,9 @@
 /* ================================================================
    notes-import.js — DPC Hub
    Notes import format v1 (October 2026).
+   v1.6 · 10/12/26 · Evidence "Type: devobs" saves an Instructional
+   Coaching session (shows in Instructional Coaching, the area log and
+   the Home coaching count), for coaching written up by Claude.
    v1.5 · 01/12/26 · new block: "## Plan:" carries a DA&I Area Action
    Plan (the same fields as the Heads of Area form) into the area's
    plans tab, so a plan written up by Claude is approved like any note.
@@ -76,7 +79,7 @@
   var NI_MEETING_TYPES = (typeof MEETING_TYPE !== 'undefined')
     ? Object.keys(MEETING_TYPE).map(function (k) { return MEETING_TYPE[k]; })
     : ['quality-team','digital-lead','hoa','digital-projects-team','ap-joe','ap-neil','vp-ben','external-partner','other-staff'];
-  var NI_EVIDENCE_TYPES = ['coaching','cpd-delivered','teach-meet','meeting','hoa-meeting','digital-lead-meeting',
+  var NI_EVIDENCE_TYPES = ['coaching','devobs','cpd-delivered','teach-meet','meeting','hoa-meeting','digital-lead-meeting',
     'learning-walk','resource-created','communication','referral','securing-improvement'];
   var NI_MOVEMENTS = ['opens','progresses','closes','none'];
   var NI_DATE_KINDS = ['deadline','meeting','work-block'];
