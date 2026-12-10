@@ -94,6 +94,8 @@
     'Accessibility Checker','Digital Accessibility','Winter Gardens','Learning Technology','Open Clinics','Experiential Learning',
     'Cognitive Overload','Text Scrambling','Vision Simulation','Persona Spectrum','Reading Order','Colour Contrast',
     'Online Video','Scan To','Turn In','Add Work','Student View',
+    // December 2026: ISO and Essential Skills coaching terms.
+    'Essential Skills','Adult Essential','Deputy Head','Teams Assignments','Work Review','Work Reviews','Student Id','Master Slides',
     // November 2026: titles of published CPD reading.
     'Generative Activity','Learning Strategies','Cognitive Load','Load Theory','American Educator','Principles Of Instruction',
     'Education Endowment','Endowment Foundation','Worked Examples','Retrieval Practice',
