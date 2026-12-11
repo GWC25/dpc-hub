@@ -1,5 +1,6 @@
 /* ================================================================
-   inspection.js · DPC Hub · v1.0.1 · 11/12/26 · field hint reworded (data check)
+   inspection.js · DPC Hub · v1.1 · 11/12/26 · Hub evidence found, tagged and linked to each question; evidence pack for Claude
+   v1.0.1 · 11/12/26 · field hint reworded (data check)
    Inspection evidence: answers to the Vice Principal's Digital Toolkit
    Evidence document (CTT, L&G, Inclusion, Achievement, P&D and the
    eight pieces of Specific Evidence). Due 13 January 2027.
@@ -23,6 +24,26 @@
      activities tagged with its Ofsted evaluation area (framework-tags.js,
      saved tags or Hub rules). Any record can be added to a question as
      an evidence line, so the answer points at something real.
+
+   Linking Hub evidence (v1.1)
+     Every record the Hub holds that could back an answer (activities,
+     CPD delivered, Current Focus work, DPC-made Library resources, Head
+     of Area action plans, and two totals: health checks and DA&I
+     confidence) is scored against each question's rules in
+     data/inspection-toolkit.json (activity types, words, record kinds,
+     plus the Ofsted area tag). Plain rules, no AI, all in the browser.
+     "Find and link Hub evidence" links every record scoring 3 or more
+     (2 where a question has no word rules, such as staff numbers);
+     the rest show as suggestions to link or mark not relevant. Stored
+     as answers' sibling: links { "<questionId>": { linked: { "<key>":
+     { why, score, at } }, dismissed: [key] } }. Records are looked up
+     live by key, so a linked record always shows its current wording.
+
+   Evidence pack for Claude
+     A JSON download of each question's answer and its linked records
+     (area codes, dates, record type, title and summary as logged, which
+     the Hub keeps to initials). No emails, no staff list, no learner
+     data. Graeme decides whether to attach it in a Claude chat.
 
    Reports
      Word: the whole document, one area, or the gap list. Downloaded, or
@@ -100,6 +121,113 @@ function _inspRecTitle(a) {
   return `${type}, ${a.areaCode || 'cross-college'}, ${_iDate(a.date)}: ${String(a.summary || '').slice(0, 140)}`;
 }
 
+// ── Evidence pool and linking (v1.1) ──────────────────────────
+const INSP_KIND_LABEL = { activity: 'Logged activity', cpd: 'CPD delivered', focus: 'Current Focus', resource: 'Resource made', plan: 'Head of Area action plan', 'agg-hc': 'Health check totals', 'agg-dai': 'DA&I confidence totals' };
+function _iCut(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+function inspPool() {
+  if (_insp.pool) return _insp.pool;
+  const out = [], D = window.DPC_DATA || {};
+  const j = (...a) => a.filter(Boolean).join(' ');
+  (typeof getAllActivities === 'function' ? getAllActivities() : []).forEach(a => {
+    if (!a.activityId) return;
+    out.push({ key: 'act:' + a.activityId, kind: 'activity', type: a.activityType || '', date: a.date || '', area: a.areaCode || '',
+      title: _inspRecTitle(a), text: j(a.summary, a.notes, a.outcome), rec: a });
+  });
+  (((D.cpd || {}).deliveredCPD) || []).forEach(d => out.push({ key: 'cpd:' + d.id, kind: 'cpd', type: 'cpd-delivered', date: d.date || '', area: d.areaCode || '',
+    title: `CPD delivered, ${d.areaCode || 'cross-college'}, ${_iDate(d.date)}: ${d.title || ''}${d.attendees ? ` (${d.attendees} attended)` : ''}`, text: j(d.title, d.notes) }));
+  (((D.currentFocus || {}).focuses) || []).forEach(f => out.push({ key: 'focus:' + f.focusId, kind: 'focus', type: '', date: f.startDate || '', area: (f.linkedAreaCodes || []).join(', '),
+    title: `Current Focus: ${f.title || ''}${(f.milestones || []).length ? ` (${(f.milestones || []).filter(m => m.state === 'complete').length} of ${(f.milestones || []).length} milestones complete)` : ''}`,
+    text: j(f.title, f.what, f.why, f.how, f.impact, (f.milestones || []).map(m => m.title).join(' ')) }));
+  (((D.resourceLibrary || {}).entries) || []).filter(e => e.type === 'dpc-created').forEach(e => out.push({ key: 'res:' + e.resourceId, kind: 'resource', type: 'resource-created',
+    date: String(e.createdAt || '').slice(0, 10), area: '', title: `Resource made: ${e.title || ''}`, text: j(e.title, e.description, (e.tags || []).join(' ')) }));
+  (((D.dai || {}).plans) || []).forEach((pl, i) => out.push({ key: 'plan:' + (pl.formId || '') + '|' + (pl.when || i), kind: 'plan', type: '', date: String(pl.when || pl.importedAt || '').slice(0, 10),
+    area: pl.areaCode || '', title: `Head of Area action plan, ${pl.areaCode || 'area not matched'}`, text: j(pl.strengths, pl.gaps, pl.takingNext, pl.qip, pl.support) }));
+  const hc = ((D.healthChecks || {}).reviews) || [];
+  if (hc.length) {
+    const areas = new Set(hc.map(r => r.areaCode).filter(Boolean));
+    out.push({ key: 'agg:hc', kind: 'agg-hc', type: '', date: '', area: '', title: `Digital health checks: ${hc.length} records across ${areas.size} areas`, text: 'health check baseline rounds rag accessibility' });
+  }
+  const dr = ((D.dai || {}).responses) || [];
+  if (dr.length) {
+    const reg = dr.filter(r => r.source === 'registration').length, ref = dr.filter(r => r.source === 'reflection').length;
+    out.push({ key: 'agg:dai', kind: 'agg-dai', type: '', date: '', area: '', title: `DA&I confidence: ${reg} registrations (before) and ${ref} How's it going reflections (after)`, text: 'confidence before after reflection training accessibility inclusion da&i' });
+  }
+  _insp.pool = out;
+  return out;
+}
+const _iWordRx = {};
+function _iHas(text, w) {
+  if (w.length > 4) return text.includes(w);
+  const rx = _iWordRx[w] || (_iWordRx[w] = new RegExp('(^|[^a-z])' + w.replace(/[.*+?^${}()|[\]\\&]/g, '\\$&') + '([^a-z]|$)'));
+  return rx.test(text);
+}
+function inspScore(item, q, sec) {
+  const m = q.match || {}; let score = 0; const why = [];
+  if ((m.kinds || []).includes(item.kind)) { score += 2; why.push(INSP_KIND_LABEL[item.kind]); }
+  if (item.type && (m.types || []).includes(item.type)) { score += 2; why.push(typeof activityTypeLabel === 'function' ? activityTypeLabel(item.type) : item.type); }
+  const t = (item.title + ' ' + item.text).toLowerCase();
+  const hits = (m.words || []).filter(w => _iHas(t, w));
+  score += Math.min(hits.length, 3);
+  if (hits.length) why.push('mentions ' + hits.slice(0, 3).map(w => '"' + w + '"').join(', '));
+  if (score && sec.ofstedTag && item.kind === 'activity' && typeof ftCodesFor === 'function' && ftCodesFor(item.rec, []).includes('ofsted:' + sec.ofstedTag)) {
+    score += 1; why.push('tagged ' + (typeof FT_FRAMEWORKS !== 'undefined' ? FT_FRAMEWORKS.ofsted.tags[sec.ofstedTag].label : sec.ofstedTag));
+  }
+  return { score, why: why.join('; ') };
+}
+function _inspLinkStore(qid) {
+  const st = inspStore();
+  if (!st.links) st.links = {};
+  if (!st.links[qid]) st.links[qid] = { linked: {}, dismissed: [] };
+  return st.links[qid];
+}
+function inspLinked(qid) {
+  const L = (inspStore().links || {})[qid];
+  if (!L) return [];
+  const byKey = new Map(inspPool().map(i => [i.key, i]));
+  return Object.entries(L.linked).map(([k, v]) => ({ item: byKey.get(k), ...v, key: k })).filter(x => x.item)
+    .sort((a, b) => String(b.item.date).localeCompare(String(a.item.date)));
+}
+function inspSuggestions(qid) {
+  const x = _inspAllQs().find(y => y.q.id === qid);
+  if (!x) return [];
+  const L = (inspStore().links || {})[qid] || { linked: {}, dismissed: [] };
+  const skip = new Set(Object.keys(L.linked).concat(L.dismissed));
+  return inspPool().filter(i => !skip.has(i.key)).map(i => ({ item: i, ...inspScore(i, x.q, x.sec) })).filter(s => s.score >= 2)
+    .sort((a, b) => b.score - a.score || String(b.item.date).localeCompare(String(a.item.date)));
+}
+function inspLink(qid, key, why, score) { _inspLinkStore(qid).linked[key] = { why: why || 'Linked by hand', score: score || null, at: _iToday() }; _inspMarkDirty(); }
+function inspUnlink(qid, key) { const L = _inspLinkStore(qid); delete L.linked[key]; if (!L.dismissed.includes(key)) L.dismissed.push(key); _inspMarkDirty(); }
+function inspDismiss(qid, key) { const L = _inspLinkStore(qid); if (!L.dismissed.includes(key)) L.dismissed.push(key); _inspMarkDirty(); }
+function inspLinkAll() {
+  _insp.pool = null;
+  let n = 0, qs = 0;
+  _inspAllQs().forEach(x => {
+    // Questions with no word rules (counts of coaching or training) link on the record type alone.
+    const min = ((x.q.match || {}).words || []).length ? 3 : 2;
+    const add = inspSuggestions(x.q.id).filter(s => s.score >= min);
+    add.forEach(s => inspLink(x.q.id, s.item.key, s.why, s.score));
+    if (add.length) qs++;
+    n += add.length;
+  });
+  return { n, qs, pool: inspPool().length };
+}
+
+// ── Evidence pack for Claude ──────────────────────────────────
+function inspEvidencePack() {
+  const pack = { format: 'dpc-inspection-evidence-pack v1', createdAt: _iToday(),
+    note: 'From the DPC Hub. Area codes, dates and record summaries as logged (initials only). No emails, staff list or learner data.',
+    poolSize: inspPool().length, questions: {} };
+  _inspAllQs().forEach(x => {
+    const a = inspAnswer(x.q.id);
+    pack.questions[x.q.id] = { ref: x.ref, area: x.sec.title, question: _inspQTitle(x), status: a.status, answer: a.answer,
+      strengths: a.strengths, weaknesses: a.weaknesses, actions: a.actions, evidence: a.evidence.map(e => ({ title: e.title, where: e.where })),
+      hubRecords: inspLinked(x.q.id).map(l => ({ kind: INSP_KIND_LABEL[l.item.kind], type: l.item.type, date: l.item.date, area: l.item.area,
+        title: _iCut(l.item.title, 200), summary: _iCut(l.item.text, 600), whyLinked: l.why })) };
+  });
+  return pack;
+}
+
 // ── Page ─────────────────────────────────────────────────────
 async function initInspection() {
   const main = document.getElementById('main-content');
@@ -133,6 +261,7 @@ function _iList(items, empty) {
 function _inspRender() {
   const host = document.getElementById('insp-root');
   if (!host) return;
+  _insp.pool = null;
   const tk = _insp.toolkit;
   const all = _inspAllQs();
   const total = inspCounts(all);
@@ -150,20 +279,23 @@ function _inspRender() {
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" class="btn btn--primary btn--sm" id="insp-word-all">Word report: everything</button>
         <button type="button" class="btn btn--secondary btn--sm" id="insp-word-gaps">Word report: gaps only</button>
+        <button type="button" class="btn btn--primary btn--sm" id="insp-linkall">Find and link Hub evidence</button>
         <button type="button" class="btn btn--ghost btn--sm" id="insp-import-btn">Import draft</button>
+        <button type="button" class="btn btn--ghost btn--sm" id="insp-pack">Evidence pack for Claude</button>
         <input type="file" id="insp-import" accept=".json,application/json" hidden>
       </div>
     </div>
 
     <section style="${_iCard}" aria-labelledby="insp-prog-h">
       <h2 id="insp-prog-h" style="${_iH2}">Progress</h2>
-      <p style="${_iSub}">${all.length} questions: ${total.strong} strong, ${total.partial} partial, ${total.gap} gaps, ${total['']} not started.</p>
+      <p style="${_iSub}">${all.length} questions: ${total.strong} strong, ${total.partial} partial, ${total.gap} gaps, ${total['']} not started. Hub records linked: ${all.reduce((n, x) => n + inspLinked(x.q.id).length, 0)} links from ${inspPool().length} records the Hub holds.</p>
+      <p id="insp-link-msg" role="status" aria-live="polite" style="${_iSub}font-weight:700;"></p>
       <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:var(--text-sm);">
         <caption class="sr-only">Questions by status for each area</caption>
-        <thead><tr><th scope="col" style="${_iTh}">Area</th>${['strong', 'partial', 'gap', ''].map(k => `<th scope="col" style="${_iTh}">${INSP_STATUS[k].label}</th>`).join('')}<th scope="col" style="${_iTh}">Questions</th></tr></thead>
+        <thead><tr><th scope="col" style="${_iTh}">Area</th>${['strong', 'partial', 'gap', ''].map(k => `<th scope="col" style="${_iTh}">${INSP_STATUS[k].label}</th>`).join('')}<th scope="col" style="${_iTh}">Questions</th><th scope="col" style="${_iTh}">Hub records linked</th></tr></thead>
         <tbody>${tk.sections.map(s => { const c = inspCounts(all.filter(x => x.sec.id === s.id)); return `<tr>
           <th scope="row" style="${_iTd}text-align:left;"><button type="button" class="insp-go" data-tab="${s.id}" style="background:none;border:0;padding:0;color:var(--color-teal);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:24px;">${_iEsc(s.num + '. ' + s.title)}</button></th>
-          ${['strong', 'partial', 'gap', ''].map(k => `<td style="${_iTd}">${c[k]}</td>`).join('')}<td style="${_iTd}">${s.questions.length}</td></tr>`; }).join('')}</tbody>
+          ${['strong', 'partial', 'gap', ''].map(k => `<td style="${_iTd}">${c[k]}</td>`).join('')}<td style="${_iTd}">${s.questions.length}</td><td style="${_iTd}">${all.filter(x => x.sec.id === s.id).reduce((n, x) => n + inspLinked(x.q.id).length, 0)}</td></tr>`; }).join('')}</tbody>
       </table></div>
     </section>
 
@@ -217,7 +349,28 @@ function _inspQuestionHTML(sec, q, ref) {
         ${a.evidence.length ? `<ul style="margin:0;padding-left:20px;font-size:var(--text-sm);color:var(--color-slate);">${a.evidence.map(e => `<li style="margin-bottom:4px;">${_iEsc(e.title)}${e.where ? ` <span style="color:var(--color-muted);">(${_iEsc(e.where)})</span>` : ''}</li>`).join('')}</ul>` : '<p style="margin:0;font-size:var(--text-sm);color:var(--color-muted);">None yet</p>'}</div>
       <div><h4 style="margin:0 0 6px;font-size:var(--text-sm);color:var(--color-navy);">Next steps</h4>${_iList(a.actions, 'None recorded')}</div>
     </div>
+    ${_inspHubBlockHTML(q.id, ref)}
   </section>`;
+}
+
+function _inspHubBlockHTML(qid, ref) {
+  const linked = inspLinked(qid), sugg = inspSuggestions(qid);
+  const row = (i, extra, btns) => `<li style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--color-border);font-size:var(--text-sm);color:var(--color-slate);">
+      <span>${_iEsc(_iCut(i.title, 220))}${extra ? `<br><span style="color:var(--color-muted);">${_iEsc(extra)}</span>` : ''}</span><span style="display:flex;gap:6px;flex-shrink:0;">${btns}</span></li>`;
+  const sum = 'font-weight:700;color:var(--color-navy);cursor:pointer;min-height:32px;padding:4px 0;';
+  return `<div style="margin-top:14px;border-top:1px solid var(--color-border);padding-top:10px;">
+    <details><summary style="${sum}">Hub evidence linked (${linked.length})</summary>
+      ${linked.length ? `<ul style="list-style:none;margin:6px 0 0;padding:0;">${linked.map(l => row(l.item, 'Why: ' + l.why,
+        `<button type="button" class="btn btn--ghost btn--sm insp-unlink" data-q="${qid}" data-key="${_iEsc(l.key)}" aria-label="Unlink from ${ref}: ${_iEsc(_iCut(l.item.title, 60))}">Unlink</button>`)).join('')}</ul>`
+        : '<p style="font-size:var(--text-sm);color:var(--color-muted);margin:6px 0;">Nothing linked yet. Use "Find and link Hub evidence" at the top, or link a suggestion.</p>'}
+    </details>
+    <details><summary style="${sum}">Suggested, not yet linked (${sugg.length})</summary>
+      ${sugg.length ? `<ul style="list-style:none;margin:6px 0 0;padding:0;">${sugg.slice(0, 40).map(s2 => row(s2.item, `Score ${s2.score}. Why: ${s2.why}`,
+        `<button type="button" class="btn btn--secondary btn--sm insp-link" data-q="${qid}" data-key="${_iEsc(s2.item.key)}" data-why="${_iEsc(s2.why)}" data-score="${s2.score}" aria-label="Link to ${ref}: ${_iEsc(_iCut(s2.item.title, 60))}">Link</button>
+         <button type="button" class="btn btn--ghost btn--sm insp-dismiss" data-q="${qid}" data-key="${_iEsc(s2.item.key)}" aria-label="Not relevant to ${ref}: ${_iEsc(_iCut(s2.item.title, 60))}">Not relevant</button>`)).join('')}</ul>${sugg.length > 40 ? `<p style="font-size:var(--text-sm);color:var(--color-muted);">Showing the best 40 of ${sugg.length}.</p>` : ''}`
+        : '<p style="font-size:var(--text-sm);color:var(--color-muted);margin:6px 0;">No more suggestions.</p>'}
+    </details>
+  </div>`;
 }
 
 function _inspEditHTML(sec, q, ref, a) {
@@ -349,6 +502,27 @@ function _inspWire(host) {
     document.getElementById('insp-evt-' + d.dataset.q)?.focus();
   });
 
+  host.querySelector('#insp-linkall')?.addEventListener('click', () => {
+    const r = inspLinkAll();
+    _inspRender();
+    const msg = `Linked ${r.n} Hub record${r.n === 1 ? '' : 's'} across ${r.qs} questions, from ${r.pool} records. Weaker matches are listed as suggestions on each question.`;
+    const m = document.getElementById('insp-link-msg'); if (m) m.textContent = msg;
+    document.getElementById('insp-linkall')?.focus();
+  });
+  host.querySelector('#insp-pack')?.addEventListener('click', () => {
+    const bytes = new TextEncoder().encode(JSON.stringify(inspEvidencePack(), null, 1));
+    downloadBytes(bytes, safeFilename('Inspection evidence pack ' + _iToday(), 'json'), 'application/json');
+    UI.showToast('success', 'Evidence pack downloaded. It stays on your computer unless you choose to attach it in a Claude chat.');
+  });
+  const relink = (b, fn, msg) => b.addEventListener('click', () => {
+    const q = b.dataset.q; fn(); _inspRender();
+    const sec = document.getElementById('insp-q-' + q);
+    if (sec) { sec.querySelectorAll('details').forEach(d => { d.open = true; }); const s = sec.querySelector('summary'); if (s) s.focus(); }
+    UI.showToast('success', msg);
+  });
+  host.querySelectorAll('.insp-link').forEach(b => relink(b, () => inspLink(b.dataset.q, b.dataset.key, b.dataset.why, +b.dataset.score), 'Linked.'));
+  host.querySelectorAll('.insp-unlink').forEach(b => relink(b, () => inspUnlink(b.dataset.q, b.dataset.key), 'Unlinked. It will not be suggested again for this question.'));
+  host.querySelectorAll('.insp-dismiss').forEach(b => relink(b, () => inspDismiss(b.dataset.q, b.dataset.key), 'Marked not relevant.'));
   host.querySelector('#insp-word-all')?.addEventListener('click', () => inspWordReport('all'));
   host.querySelector('#insp-word-gaps')?.addEventListener('click', () => inspWordReport('gaps'));
   const file = host.querySelector('#insp-import');
@@ -413,13 +587,21 @@ function inspImportDraft(json) {
   if (!json || json.format !== 'dpc-inspection-draft v1' || !json.answers) throw new Error('not a DPC inspection draft file');
   const valid = new Set(_inspAllQs().map(x => x.q.id));
   let filled = 0, merged = 0, skipped = 0;
+  // A redraft from Claude (built from the evidence pack) is marked
+  // replace: true. Ask once before writing over answers already there.
+  let replace = false;
+  if (json.replace) {
+    const edited = Object.keys(json.answers).filter(q => valid.has(q) && inspAnswer(q).answer).length;
+    replace = !edited || window.confirm(`This redraft replaces ${edited} existing answer${edited === 1 ? '' : 's'}. Your evidence lines and Hub links are kept. Replace them?`);
+  }
   Object.entries(json.answers).forEach(([qid, d]) => {
     if (!valid.has(qid)) { skipped++; return; }
     const cur = inspAnswer(qid);
-    const fresh = !cur.answer && !cur.status && !cur.strengths.length && !cur.weaknesses.length;
+    const fresh = replace || (!cur.answer && !cur.status && !cur.strengths.length && !cur.weaknesses.length);
     if (fresh) {
       inspStore().answers[qid] = { status: d.status || '', answer: d.answer || '', strengths: d.strengths || [], weaknesses: d.weaknesses || [],
-        actions: d.actions || [], evidence: (d.evidence || []).map(e => ({ id: _iId(), title: e.title, where: e.where || '' })), updatedAt: new Date().toISOString(), source: 'draft' };
+        actions: d.actions || [], evidence: replace && cur.evidence.length ? cur.evidence.concat((d.evidence || []).filter(e => !cur.evidence.some(c => c.title.toLowerCase() === String(e.title).toLowerCase())).map(e => ({ id: _iId(), title: e.title, where: e.where || '' })))
+          : (d.evidence || []).map(e => ({ id: _iId(), title: e.title, where: e.where || '' })), updatedAt: new Date().toISOString(), source: replace ? 'redraft' : 'draft' };
       filled++;
     } else {
       const titles = new Set(cur.evidence.map(e => e.title.toLowerCase()));
@@ -464,6 +646,11 @@ function inspReportDoc(kind) {
       b.push({ type: 'para', text: 'Status: ' + st(a.status) });
       b.push({ type: 'para', text: a.answer || 'No answer yet.' });
       if (a.evidence.length) { b.push({ type: 'para', text: 'Evidence' }); b.push({ type: 'bullets', items: a.evidence.map(e => e.title + (e.where ? ' (' + e.where + ')' : '')) }); }
+      const hub = inspLinked(x.q.id);
+      if (hub.length) {
+        b.push({ type: 'para', text: `Hub records linked (${hub.length})` });
+        b.push({ type: 'bullets', items: hub.slice(0, 12).map(l => _iCut(l.item.title, 200)).concat(hub.length > 12 ? [`and ${hub.length - 12} more in the DPC Hub`] : []) });
+      }
       if (a.actions.length) { b.push({ type: 'para', text: 'Next steps' }); b.push({ type: 'bullets', items: a.actions }); }
     });
   });
@@ -482,4 +669,4 @@ async function inspWordReport(kind) {
   downloadBytes(bytes, name, MIME_DOCX);
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { inspImportDraft, inspReportDoc, inspCounts, inspAnswer, _insp };
+if (typeof module !== 'undefined' && module.exports) module.exports = { inspImportDraft, inspReportDoc, inspCounts, inspAnswer, inspPool, inspScore, inspLinkAll, inspEvidencePack, _insp };

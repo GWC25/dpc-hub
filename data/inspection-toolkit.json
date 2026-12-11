@@ -11,13 +11,138 @@
       "ofstedTag": "ctt",
       "focus": "How digital technology improves teaching, learning and assessment.",
       "questions": [
-        { "id": "ctt-1", "text": "Examples of effective digital teaching practices across different curriculum areas." },
-        { "id": "ctt-2", "text": "How digital tools are being used to improve learner engagement and understanding." },
-        { "id": "ctt-3", "text": "Examples of digital assessment and feedback improving learner progress." },
-        { "id": "ctt-4", "text": "How teachers use technology to check learning and address misconceptions." },
-        { "id": "ctt-5", "text": "Examples of digital resources supporting independent learning." },
-        { "id": "ctt-6", "text": "How AI and other emerging technologies are being used appropriately to enhance teaching." },
-        { "id": "ctt-7", "text": "Evidence of improvements in teaching practice following digital coaching." }
+        {
+          "id": "ctt-1",
+          "text": "Examples of effective digital teaching practices across different curriculum areas.",
+          "match": {
+            "types": [
+              "devobs",
+              "coaching",
+              "learning-walk"
+            ],
+            "words": [
+              "teams",
+              "sharepoint",
+              "breakout",
+              "channel",
+              "portfolio",
+              "onenote",
+              "practice"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "ctt-2",
+          "text": "How digital tools are being used to improve learner engagement and understanding.",
+          "match": {
+            "types": [],
+            "words": [
+              "engag",
+              "immersive reader",
+              "accessibility checker",
+              "read&write",
+              "read and write",
+              "breakout",
+              "interactive",
+              "understanding"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "ctt-3",
+          "text": "Examples of digital assessment and feedback improving learner progress.",
+          "match": {
+            "types": [],
+            "words": [
+              "assignment",
+              "feedback",
+              "quiz",
+              "forms",
+              "assessment",
+              "portfolio",
+              "marking"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "ctt-4",
+          "text": "How teachers use technology to check learning and address misconceptions.",
+          "match": {
+            "types": [],
+            "words": [
+              "check for understanding",
+              "checking understanding",
+              "misconception",
+              "quiz",
+              "poll",
+              "whiteboard",
+              "retrieval",
+              "questioning"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "ctt-5",
+          "text": "Examples of digital resources supporting independent learning.",
+          "match": {
+            "types": [
+              "resource-created"
+            ],
+            "words": [
+              "independent",
+              "self-study",
+              "guide",
+              "how-to",
+              "video",
+              "portfolio",
+              "learner version",
+              "flipped"
+            ],
+            "kinds": [
+              "resource"
+            ]
+          }
+        },
+        {
+          "id": "ctt-6",
+          "text": "How AI and other emerging technologies are being used appropriately to enhance teaching.",
+          "match": {
+            "types": [],
+            "words": [
+              "ai",
+              "copilot",
+              "agent",
+              "chatgpt",
+              "generative",
+              "artificial intelligence",
+              "emerging"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "ctt-7",
+          "text": "Evidence of improvements in teaching practice following digital coaching.",
+          "match": {
+            "types": [
+              "devobs",
+              "coaching"
+            ],
+            "words": [
+              "improv",
+              "impact",
+              "change",
+              "coached",
+              "follow-up",
+              "follow up"
+            ],
+            "kinds": []
+          }
+        }
       ]
     },
     {
@@ -28,13 +153,152 @@
       "ofstedTag": "leadership",
       "focus": "How digital coaching contributes to quality improvement and staff development.",
       "questions": [
-        { "id": "lg-1", "text": "A digital pedagogy development plan linked to College improvement priorities." },
-        { "id": "lg-2", "text": "The number of staff receiving digital coaching and support." },
-        { "id": "lg-3", "text": "Examples of targeted support for staff or curriculum areas where weaknesses have been identified." },
-        { "id": "lg-4", "text": "How digital coaching needs are identified through curriculum reviews and quality assurance." },
-        { "id": "lg-5", "text": "Evidence of how coaching has improved teachers' confidence and competence." },
-        { "id": "lg-6", "text": "How the impact of digital professional development is evaluated." },
-        { "id": "lg-7", "text": "Examples of effective digital practice being shared across curriculum areas." }
+        {
+          "id": "lg-1",
+          "text": "A digital pedagogy development plan linked to College improvement priorities.",
+          "match": {
+            "types": [],
+            "words": [
+              "action plan",
+              "priorit",
+              "qip",
+              "sar",
+              "proposal",
+              "kpi",
+              "strateg"
+            ],
+            "kinds": [
+              "focus"
+            ]
+          }
+        },
+        {
+          "id": "lg-2",
+          "text": "The number of staff receiving digital coaching and support.",
+          "match": {
+            "types": [
+              "coaching",
+              "devobs",
+              "cpd-delivered",
+              "teach-meet"
+            ],
+            "words": [],
+            "kinds": [
+              "cpd",
+              "agg-dai"
+            ]
+          }
+        },
+        {
+          "id": "lg-3",
+          "text": "Examples of targeted support for staff or curriculum areas where weaknesses have been identified.",
+          "match": {
+            "types": [
+              "coaching",
+              "devobs"
+            ],
+            "words": [
+              "targeted",
+              "support",
+              "weakness",
+              "afi",
+              "area for improvement",
+              "low confidence",
+              "send",
+              "esol",
+              "english and maths"
+            ],
+            "kinds": [
+              "focus"
+            ]
+          }
+        },
+        {
+          "id": "lg-4",
+          "text": "How digital coaching needs are identified through curriculum reviews and quality assurance.",
+          "match": {
+            "types": [
+              "learning-walk",
+              "health-check-visit",
+              "ppr",
+              "cqrp",
+              "qra",
+              "peer-review",
+              "self-review",
+              "qip-review",
+              "sar-contribution",
+              "securing-improvement"
+            ],
+            "words": [
+              "health check",
+              "learning walk",
+              "rag",
+              "observation"
+            ],
+            "kinds": [
+              "agg-hc",
+              "plan"
+            ]
+          }
+        },
+        {
+          "id": "lg-5",
+          "text": "Evidence of how coaching has improved teachers' confidence and competence.",
+          "match": {
+            "types": [],
+            "words": [
+              "confidence",
+              "competence",
+              "reflection",
+              "before and after"
+            ],
+            "kinds": [
+              "agg-dai"
+            ]
+          }
+        },
+        {
+          "id": "lg-6",
+          "text": "How the impact of digital professional development is evaluated.",
+          "match": {
+            "types": [],
+            "words": [
+              "impact",
+              "evaluat",
+              "reflection",
+              "confidence",
+              "measure",
+              "kpi"
+            ],
+            "kinds": [
+              "agg-dai"
+            ]
+          }
+        },
+        {
+          "id": "lg-7",
+          "text": "Examples of effective digital practice being shared across curriculum areas.",
+          "match": {
+            "types": [
+              "teach-meet",
+              "digital-lead-meeting",
+              "resource-created",
+              "communication"
+            ],
+            "words": [
+              "share",
+              "showcase",
+              "teachmeet",
+              "teach meet",
+              "digital lead",
+              "toolkit",
+              "newsletter"
+            ],
+            "kinds": [
+              "resource"
+            ]
+          }
+        }
       ]
     },
     {
@@ -45,13 +309,131 @@
       "ofstedTag": "inclusion",
       "focus": "How digital technology removes barriers to learning.",
       "questions": [
-        { "id": "inc-1", "text": "Examples of assistive technologies supporting learners with SEND." },
-        { "id": "inc-2", "text": "How digital resources are adapted to meet different learning needs." },
-        { "id": "inc-3", "text": "Examples of technology improving accessibility and learner independence." },
-        { "id": "inc-4", "text": "How digital tools support learners with English as an additional language." },
-        { "id": "inc-5", "text": "Evidence of staff development in accessible and inclusive digital teaching." },
-        { "id": "inc-6", "text": "Examples of digital approaches supporting disadvantaged learners." },
-        { "id": "inc-7", "text": "Learner feedback demonstrating improvements in accessibility and inclusion." }
+        {
+          "id": "inc-1",
+          "text": "Examples of assistive technologies supporting learners with SEND.",
+          "match": {
+            "types": [],
+            "words": [
+              "assistive",
+              "read&write",
+              "read and write",
+              "send",
+              "lsa",
+              "dyslexi",
+              "autis",
+              "dictate",
+              "immersive"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "inc-2",
+          "text": "How digital resources are adapted to meet different learning needs.",
+          "match": {
+            "types": [],
+            "words": [
+              "accessib",
+              "adapt",
+              "wcag",
+              "cognitive load",
+              "cognitive overload",
+              "alt text",
+              "accessibility checker",
+              "contrast"
+            ],
+            "kinds": [
+              "resource"
+            ]
+          }
+        },
+        {
+          "id": "inc-3",
+          "text": "Examples of technology improving accessibility and learner independence.",
+          "match": {
+            "types": [],
+            "words": [
+              "independen",
+              "immersive reader",
+              "dictate",
+              "read aloud",
+              "exam access",
+              "assistive"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "inc-4",
+          "text": "How digital tools support learners with English as an additional language.",
+          "match": {
+            "types": [],
+            "words": [
+              "esol",
+              "eal",
+              "english as an additional",
+              "translat",
+              "language"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "inc-5",
+          "text": "Evidence of staff development in accessible and inclusive digital teaching.",
+          "match": {
+            "types": [
+              "cpd-delivered",
+              "teach-meet"
+            ],
+            "words": [
+              "accessib",
+              "inclusi",
+              "da&i",
+              "super six",
+              "catch-up",
+              "catch up"
+            ],
+            "kinds": [
+              "cpd",
+              "agg-dai"
+            ]
+          }
+        },
+        {
+          "id": "inc-6",
+          "text": "Examples of digital approaches supporting disadvantaged learners.",
+          "match": {
+            "types": [],
+            "words": [
+              "disadvantag",
+              "device",
+              "laptop",
+              "tablet",
+              "bursary",
+              "free school meal",
+              "digital poverty",
+              "loan"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "inc-7",
+          "text": "Learner feedback demonstrating improvements in accessibility and inclusion.",
+          "match": {
+            "types": [],
+            "words": [
+              "learner voice",
+              "student voice",
+              "learner feedback",
+              "survey",
+              "focus group"
+            ],
+            "kinds": []
+          }
+        }
       ]
     },
     {
@@ -62,12 +444,105 @@
       "ofstedTag": "achievement",
       "focus": "How digital teaching contributes to improved learner outcomes.",
       "questions": [
-        { "id": "ach-1", "text": "Examples where digital interventions have improved learner progress or achievement." },
-        { "id": "ach-2", "text": "How digital tools help teachers identify learners falling behind." },
-        { "id": "ach-3", "text": "Evidence of improved assessment outcomes following digital teaching interventions." },
-        { "id": "ach-4", "text": "Examples of digital learning supporting English and mathematics achievement." },
-        { "id": "ach-5", "text": "How digital platforms support revision, consolidation and independent study." },
-        { "id": "ach-6", "text": "Evidence that digital interventions have improved learners' knowledge and skills." }
+        {
+          "id": "ach-1",
+          "text": "Examples where digital interventions have improved learner progress or achievement.",
+          "match": {
+            "types": [],
+            "words": [
+              "progress",
+              "achievement",
+              "attainment",
+              "outcome",
+              "result",
+              "grade",
+              "pass rate"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "ach-2",
+          "text": "How digital tools help teachers identify learners falling behind.",
+          "match": {
+            "types": [],
+            "words": [
+              "falling behind",
+              "at risk",
+              "tracking",
+              "promonitor",
+              "markbook",
+              "early warning"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "ach-3",
+          "text": "Evidence of improved assessment outcomes following digital teaching interventions.",
+          "match": {
+            "types": [],
+            "words": [
+              "assessment result",
+              "exam",
+              "mock",
+              "outcome",
+              "grade"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "ach-4",
+          "text": "Examples of digital learning supporting English and mathematics achievement.",
+          "match": {
+            "types": [],
+            "words": [
+              "english",
+              "maths",
+              "functional skills",
+              "gcse",
+              "essential skills",
+              "numeracy",
+              "literacy",
+              "century"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "ach-5",
+          "text": "How digital platforms support revision, consolidation and independent study.",
+          "match": {
+            "types": [],
+            "words": [
+              "revision",
+              "revise",
+              "consolidat",
+              "retrieval",
+              "independent study",
+              "quiz",
+              "century",
+              "flashcard"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "ach-6",
+          "text": "Evidence that digital interventions have improved learners' knowledge and skills.",
+          "match": {
+            "types": [],
+            "words": [
+              "knowledge",
+              "skills",
+              "improv",
+              "progress",
+              "digital skills"
+            ],
+            "kinds": []
+          }
+        }
       ]
     },
     {
@@ -78,12 +553,107 @@
       "ofstedTag": "participation",
       "focus": "How digital learning supports engagement, independence and employability.",
       "questions": [
-        { "id": "pd-1", "text": "Examples of digital technology improving learner participation." },
-        { "id": "pd-2", "text": "How learners develop digital skills relevant to their future employment." },
-        { "id": "pd-3", "text": "Examples of digital tools encouraging collaboration and independent learning." },
-        { "id": "pd-4", "text": "How digital learning develops learners' confidence and problem-solving skills." },
-        { "id": "pd-5", "text": "Examples of learners using industry-standard digital technologies." },
-        { "id": "pd-6", "text": "How learners are supported to use AI and digital technology safely and responsibly." }
+        {
+          "id": "pd-1",
+          "text": "Examples of digital technology improving learner participation.",
+          "match": {
+            "types": [],
+            "words": [
+              "participat",
+              "engag",
+              "attendance",
+              "breakout",
+              "interactive",
+              "contribut"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "pd-2",
+          "text": "How learners develop digital skills relevant to their future employment.",
+          "match": {
+            "types": [],
+            "words": [
+              "digital skill",
+              "employab",
+              "industry",
+              "career",
+              "workplace",
+              "essential digital",
+              "v level"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "pd-3",
+          "text": "Examples of digital tools encouraging collaboration and independent learning.",
+          "match": {
+            "types": [],
+            "words": [
+              "collaborat",
+              "group work",
+              "channel",
+              "breakout",
+              "shared document",
+              "co-author",
+              "independent"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "pd-4",
+          "text": "How digital learning develops learners' confidence and problem-solving skills.",
+          "match": {
+            "types": [],
+            "words": [
+              "confidence",
+              "problem solv",
+              "resilien",
+              "independen"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "pd-5",
+          "text": "Examples of learners using industry-standard digital technologies.",
+          "match": {
+            "types": [],
+            "words": [
+              "industry standard",
+              "industry-standard",
+              "software",
+              "cad",
+              "adobe",
+              "canva",
+              "excel",
+              "autodesk",
+              "professional tool"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "pd-6",
+          "text": "How learners are supported to use AI and digital technology safely and responsibly.",
+          "match": {
+            "types": [],
+            "words": [
+              "online safety",
+              "e-safety",
+              "safe",
+              "responsib",
+              "ai",
+              "copilot",
+              "digital citizenship",
+              "safeguard"
+            ],
+            "kinds": []
+          }
+        }
       ]
     },
     {
@@ -94,15 +664,162 @@
       "ofstedTag": null,
       "focus": "The eight pieces of evidence requested.",
       "questions": [
-        { "id": "se-1", "label": "Digital coaching overview", "text": "Number of staff supported, curriculum areas involved and types of support provided." },
-        { "id": "se-2", "label": "Coaching impact examples", "text": "3 to 5 examples showing the identified teaching weakness, coaching provided and resulting improvement." },
-        { "id": "se-3", "label": "Staff development", "text": "Training delivered, participation levels, feedback and evidence of changes in teaching practice." },
-        { "id": "se-4", "label": "Effective digital practice", "text": "Examples of innovative digital teaching approaches being used successfully across the College." },
-        { "id": "se-5", "label": "Inclusive digital learning", "text": "Examples of assistive technology and accessible resources improving learners' experiences." },
-        { "id": "se-6", "label": "Learner impact", "text": "Evidence demonstrating improvements in engagement, progress, independence or achievement." },
-        { "id": "se-7", "label": "Quality improvement", "text": "How digital coaching responds to weaknesses identified through curriculum reviews, learning visits or SAR/QIP priorities." },
-        { "id": "se-8", "label": "Areas for improvement", "text": "Current weaknesses in digital teaching practice and the actions being taken to address them." }
+        {
+          "id": "se-1",
+          "label": "Digital coaching overview",
+          "text": "Number of staff supported, curriculum areas involved and types of support provided.",
+          "match": {
+            "types": [
+              "coaching",
+              "devobs",
+              "cpd-delivered",
+              "teach-meet"
+            ],
+            "words": [],
+            "kinds": [
+              "cpd",
+              "agg-dai"
+            ]
+          }
+        },
+        {
+          "id": "se-2",
+          "label": "Coaching impact examples",
+          "text": "3 to 5 examples showing the identified teaching weakness, coaching provided and resulting improvement.",
+          "match": {
+            "types": [
+              "devobs",
+              "coaching"
+            ],
+            "words": [
+              "improv",
+              "impact",
+              "change"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "se-3",
+          "label": "Staff development",
+          "text": "Training delivered, participation levels, feedback and evidence of changes in teaching practice.",
+          "match": {
+            "types": [
+              "cpd-delivered",
+              "teach-meet"
+            ],
+            "words": [
+              "training",
+              "cpd",
+              "session"
+            ],
+            "kinds": [
+              "cpd",
+              "agg-dai"
+            ]
+          }
+        },
+        {
+          "id": "se-4",
+          "label": "Effective digital practice",
+          "text": "Examples of innovative digital teaching approaches being used successfully across the College.",
+          "match": {
+            "types": [
+              "learning-walk"
+            ],
+            "words": [
+              "innovat",
+              "new approach",
+              "creative",
+              "ai",
+              "copilot",
+              "power app",
+              "breakout",
+              "portfolio"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "se-5",
+          "label": "Inclusive digital learning",
+          "text": "Examples of assistive technology and accessible resources improving learners' experiences.",
+          "match": {
+            "types": [],
+            "words": [
+              "assistive",
+              "accessib",
+              "immersive",
+              "read&write",
+              "send",
+              "esol"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "se-6",
+          "label": "Learner impact",
+          "text": "Evidence demonstrating improvements in engagement, progress, independence or achievement.",
+          "match": {
+            "types": [],
+            "words": [
+              "learner",
+              "student",
+              "progress",
+              "engag",
+              "independen",
+              "achievement"
+            ],
+            "kinds": []
+          }
+        },
+        {
+          "id": "se-7",
+          "label": "Quality improvement",
+          "text": "How digital coaching responds to weaknesses identified through curriculum reviews, learning visits or SAR/QIP priorities.",
+          "match": {
+            "types": [
+              "learning-walk",
+              "health-check-visit",
+              "ppr",
+              "cqrp",
+              "qra",
+              "qip-review",
+              "sar-contribution",
+              "securing-improvement"
+            ],
+            "words": [
+              "health check",
+              "learning walk",
+              "rag",
+              "action plan"
+            ],
+            "kinds": [
+              "agg-hc",
+              "plan"
+            ]
+          }
+        },
+        {
+          "id": "se-8",
+          "label": "Areas for improvement",
+          "text": "Current weaknesses in digital teaching practice and the actions being taken to address them.",
+          "match": {
+            "types": [],
+            "words": [
+              "weakness",
+              "gap",
+              "area for improvement",
+              "afi",
+              "concern",
+              "barrier"
+            ],
+            "kinds": []
+          }
+        }
       ]
     }
-  ]
+  ],
+  "matchNote": "Suggestion rules for linking Hub records to each question: activity types, words found in the record, and record kinds. Plain rules, no AI. Matching runs in the browser on the OneDrive data."
 }
