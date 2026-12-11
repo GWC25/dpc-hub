@@ -1,0 +1,143 @@
+/* ================================================================
+   century.js · DPC Hub · v1.0 · 11/12/26
+   Home > Century: learners' digital skills from the Digital Learning
+   Team's Century "Digital Skills Smart Initial Assessment".
+
+   Data
+     Uses the totals inspection.js keeps (inspStore().century), so the
+     Century tab, the Inspection evidence page and the Word report all
+     read one copy. Import here or on the Inspection evidence page.
+     Totals only: no learner IDs, student numbers or dates of birth.
+
+   What the export can and cannot show (checked 11/12/26)
+     Can: who was set it, who completed it, suggested level (Entry,
+     E3, L1) and sub-level (Below E3, Lower, Middle, Higher), age band,
+     month completed.
+     Cannot: curriculum area (every learner is in one cohort, "CROSS
+     COLLEGE IA"), progress (one assessment only, no reassessment),
+     anything above Level 1 (the assessment's highest result is L1
+     Higher).
+   ================================================================ */
+
+const CEN_LEVELS = [
+  { key: 'Entry Below E3', label: 'Below Entry 3', band: 'below' },
+  { key: 'E3 Lower', label: 'Entry 3 Lower', band: 'below' },
+  { key: 'E3 Middle', label: 'Entry 3 Middle', band: 'below' },
+  { key: 'E3 Higher', label: 'Entry 3 Higher', band: 'below' },
+  { key: 'L1 Lower', label: 'Level 1 Lower', band: 'l1' },
+  { key: 'L1 Middle', label: 'Level 1 Middle', band: 'l1' },
+  { key: 'L1 Higher', label: 'Level 1 Higher (top of the assessment)', band: 'l1' },
+];
+
+function initCentury() {
+  const main = document.getElementById('main-content');
+  const host = document.createElement('div');
+  host.id = 'cen-root';
+  main.appendChild(host);
+  _cenRender();
+}
+
+function _cenRender() {
+  const host = document.getElementById('cen-root');
+  if (!host) return;
+  const c = typeof inspStore === 'function' ? inspStore().century : null;
+  const card = 'background:var(--color-white);border:1px solid var(--color-border);border-radius:12px;padding:20px;box-sizing:border-box;margin-bottom:16px;';
+  const h2 = 'margin:0 0 6px;font-size:var(--text-xl);font-weight:var(--font-bold);color:var(--color-navy);';
+  const sub = 'margin:0 0 14px;font-size:var(--text-sm);color:var(--color-slate);max-width:85ch;';
+  const th = 'text-align:left;padding:8px;border-bottom:2px solid var(--color-border);color:var(--color-navy);';
+  const td = 'padding:8px;border-bottom:1px solid var(--color-border);color:var(--color-slate);';
+  const esc = s => (typeof _iEsc === 'function' ? _iEsc(s) : String(s));
+  const pct = (n, d) => (typeof _iPct === 'function' ? _iPct(n, d) : (d ? Math.round(100 * n / d) + '%' : '0%'));
+
+  const head = `<div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-bottom:16px;">
+    <div><h1 style="font-size:var(--text-2xl);font-weight:var(--font-bold);color:var(--color-navy);margin:0 0 6px;">Century: learners' digital skills</h1>
+    <p style="${sub}margin-bottom:0;">The Digital Learning Team's Century Digital Skills Smart Initial Assessment. Totals only: no learner IDs, student numbers or dates of birth are kept.${c ? ` Imported ${esc(_iDate(c.importedAt))} from ${esc(c.fileName || 'the markbook')}.` : ''}</p></div>
+    <button type="button" class="btn ${c ? 'btn--secondary' : 'btn--primary'} btn--sm" id="cen-import-btn">${c ? 'Import a newer markbook' : 'Import Century markbook'}</button>
+    <input type="file" id="cen-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+  </div><p id="cen-msg" role="status" aria-live="polite" style="${sub}font-weight:700;"></p>`;
+
+  if (!c || !c.completed) {
+    host.innerHTML = head + `<section style="${card}"><h2 style="${h2}">No Century data yet</h2><p style="${sub}">Import the markbook export (.xlsx) from Century to see learners' starting levels.</p></section>`;
+    _cenWire(host); return;
+  }
+
+  const n = k => (c.sub && c.sub[k]) || 0;
+  const below = c.belowL1, atL1 = c.completed - c.belowL1;
+  const e3h = n('E3 Higher');
+  const tile = (big, label, note) => `<div style="flex:1 1 180px;${card}margin:0;"><p style="margin:0;font-size:32px;font-weight:700;color:var(--color-navy);">${big}</p><p style="margin:4px 0 0;font-weight:700;color:var(--color-navy);">${label}</p>${note ? `<p style="margin:4px 0 0;font-size:var(--text-sm);color:var(--color-slate);">${note}</p>` : ''}</div>`;
+  const ages = Object.keys(c.byAge || {}).sort();
+  const months = Object.keys(c.byMonth || {}).sort();
+
+  host.innerHTML = head + `
+    <section aria-labelledby="cen-head-h" style="margin-bottom:16px;">
+      <h2 id="cen-head-h" class="sr-only">Headline figures</h2>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;">
+        ${tile(c.completed.toLocaleString('en-GB'), 'learners completed', `of ${c.total.toLocaleString('en-GB')} set it (${pct(c.completed, c.total)}). ${c.notStarted.toLocaleString('en-GB')} not started, ${c.inProgress} in progress.`)}
+        ${tile(pct(below, c.completed), 'below Level 1', `${below.toLocaleString('en-GB')} learners at Entry 3 or below`)}
+        ${tile(pct(atL1, c.completed), 'at Level 1', `${atL1.toLocaleString('en-GB')} learners`)}
+        ${tile(pct(e3h, c.completed), 'close to Level 1', `${e3h.toLocaleString('en-GB')} learners at Entry 3 Higher`)}
+      </div>
+    </section>
+
+    <section style="${card}" aria-labelledby="cen-lv-h">
+      <h2 id="cen-lv-h" style="${h2}">Starting levels</h2>
+      <p style="${sub}">Learners who completed the assessment, by suggested level and sub-level. The assessment does not go above Level 1, so "above Level 1" cannot be shown; Level 1 Higher is its top result.</p>
+      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:var(--text-sm);">
+        <caption class="sr-only">Learners by starting level</caption>
+        <thead><tr><th scope="col" style="${th}">Level</th><th scope="col" style="${th}">Learners</th><th scope="col" style="${th}">Share</th><th scope="col" style="${th}width:40%;">Share as a bar</th></tr></thead>
+        <tbody>${CEN_LEVELS.map(l => { const v = n(l.key); const p = c.completed ? 100 * v / c.completed : 0; return `<tr>
+          <th scope="row" style="${td}text-align:left;">${esc(l.label)}</th><td style="${td}">${v.toLocaleString('en-GB')}</td><td style="${td}">${pct(v, c.completed)}</td>
+          <td style="${td}"><div aria-hidden="true" style="height:14px;border-radius:4px;background:${l.band === 'below' ? 'var(--color-amber)' : 'var(--color-teal)'};width:${Math.max(p, 0.5).toFixed(1)}%;"></div></td></tr>`; }).join('')}
+          <tr><th scope="row" style="${td}text-align:left;">Below Level 1, total</th><td style="${td}"><strong>${below.toLocaleString('en-GB')}</strong></td><td style="${td}"><strong>${pct(below, c.completed)}</strong></td><td style="${td}"></td></tr>
+          <tr><th scope="row" style="${td}text-align:left;">At Level 1, total</th><td style="${td}"><strong>${atL1.toLocaleString('en-GB')}</strong></td><td style="${td}"><strong>${pct(atL1, c.completed)}</strong></td><td style="${td}"></td></tr>
+        </tbody></table></div>
+      <p style="${sub}margin-top:8px;">Bars: amber for below Level 1, teal for Level 1. Every value is also in the table.</p>
+    </section>
+
+    <section style="${card}" aria-labelledby="cen-age-h">
+      <h2 id="cen-age-h" style="${h2}">By age band</h2>
+      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:var(--text-sm);">
+        <caption class="sr-only">Learners who completed, by age band and level</caption>
+        <thead><tr><th scope="col" style="${th}">Age band</th><th scope="col" style="${th}">Completed</th><th scope="col" style="${th}">Below Entry 3</th><th scope="col" style="${th}">Entry 3</th><th scope="col" style="${th}">Level 1</th><th scope="col" style="${th}">Below Level 1</th></tr></thead>
+        <tbody>${ages.map(a => { const r = c.byAge[a]; const tot = Object.values(r).reduce((x, y) => x + y, 0); const bl = (r.Entry || 0) + (r.E3 || 0);
+          return `<tr><th scope="row" style="${td}text-align:left;">${esc(a)}</th><td style="${td}">${tot}</td><td style="${td}">${r.Entry || 0}</td><td style="${td}">${r.E3 || 0}</td><td style="${td}">${r.L1 || 0}</td><td style="${td}"><strong>${pct(bl, tot)}</strong></td></tr>`; }).join('')}</tbody>
+      </table></div>
+      <p style="${sub}margin-top:8px;">Age on 31 August of the academic year.</p>
+    </section>
+
+    ${months.length ? `<section style="${card}" aria-labelledby="cen-mo-h">
+      <h2 id="cen-mo-h" style="${h2}">When learners completed it</h2>
+      <div style="overflow-x:auto;"><table style="border-collapse:collapse;font-size:var(--text-sm);">
+        <caption class="sr-only">Completions by month</caption>
+        <thead><tr><th scope="col" style="${th}">Month</th><th scope="col" style="${th}">Completed</th></tr></thead>
+        <tbody>${months.map(m => `<tr><th scope="row" style="${td}text-align:left;">${esc(new Date(m + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }))}</th><td style="${td}">${c.byMonth[m]}</td></tr>`).join('')}</tbody>
+      </table></div></section>` : ''}
+
+    <section style="${card}border-left:6px solid var(--color-amber);" aria-labelledby="cen-gap-h">
+      <h2 id="cen-gap-h" style="${h2}">What this data cannot show yet</h2>
+      <ul style="margin:0;padding-left:20px;font-size:var(--text-sm);color:var(--color-slate);line-height:1.6;">
+        <li><strong>Curriculum area.</strong> Every learner is in one cohort ("CROSS COLLEGE IA"), so there is no area or course breakdown. Ask the Digital Learning Team for an export with course or area.</li>
+        <li><strong>Improvement.</strong> This is one initial assessment. Progress needs a second assessment later in the year.</li>
+        <li><strong>Above Level 1.</strong> The assessment stops at Level 1, so learners working beyond it show as Level 1 Higher.</li>
+      </ul>
+    </section>`;
+  _cenWire(host);
+}
+
+function _cenWire(host) {
+  const f = host.querySelector('#cen-file');
+  host.querySelector('#cen-import-btn')?.addEventListener('click', () => f.click());
+  f?.addEventListener('change', async () => {
+    const file = f.files && f.files[0]; if (!file) return;
+    try {
+      const c = await inspImportCentury(file);
+      _cenRender();
+      const m = document.getElementById('cen-msg');
+      if (m) m.textContent = `Imported: ${c.completed} of ${c.total} learners completed. Totals only were kept.`;
+      document.getElementById('cen-import-btn')?.focus();
+    } catch (err) { UI.showToast('error', 'Could not read that markbook: ' + (typeof _iEsc === 'function' ? _iEsc(err.message) : err.message)); }
+    f.value = '';
+  });
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { initCentury, CEN_LEVELS };

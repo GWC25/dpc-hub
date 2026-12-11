@@ -1,4 +1,5 @@
-// DPC Hub · js/app.js · v1.5 · 11/12/26 · Home becomes a section: Home | Inspection evidence
+// DPC Hub · js/app.js · v1.6 · 11/12/26 · Home section adds Century (learner digital skills)
+// v1.5 · 11/12/26 · Home becomes a section: Home | Inspection evidence
 // v1.4 · 23/11/26 · warning banners stay on screen when changing page
 // v1.3 · 19/11/26 · folder modal relabel, return to Settings after reconnect
 // v1.2 · 09/11/26 · every page and opened record starts at the top
@@ -212,6 +213,7 @@ const MODULES = {
   settings:       { label: 'Settings',        icon: '⚙',  init: () => initSettings() },
   aisupport:      { label: 'AI Support',     icon: '🤖', init: () => initAISupport() },
   inspection:     { label: 'Inspection evidence', icon: '📑', init: () => initInspection() },
+  century:        { label: 'Century', icon: '📊', init: () => initCentury() },
 };
 
 let _currentModule = null;
@@ -221,7 +223,7 @@ let _currentModule = null;
 // top, and the sidebar highlights the section. Each page still opens on
 // its own, so deep links (openStaffProfile, openAreaProfile) keep working.
 const SECTIONS = {
-  home:         { label: 'Home', pages: [['home', 'Home'], ['inspection', 'Inspection evidence']] },
+  home:         { label: 'Home', pages: [['home', 'Home'], ['inspection', 'Inspection evidence'], ['century', 'Century']] },
   areas:        { label: 'Areas', pages: [['areas', 'Areas'], ['dashboards', 'College view'], ['staff', 'Find staff'], ['afis', 'Loops'], ['reflections', 'Reflections']] },
   dai:          { label: 'DA&I progress', pages: [['dai', 'Confidence and progress'], ['inclusion', () => (typeof inclSourceLabel === 'function' ? inclSourceLabel() : 'Accessibility findings')]] },
   meetingnotes: { label: 'Meeting notes', pages: [['meetingnotes', 'Write and import'], ['notes', 'Saved notes']] },
