@@ -1,6 +1,10 @@
 /* ================================================================
    notes-import.js — DPC Hub
    Notes import format v1 (October 2026).
+   v1.7 · 11/12/26 · "## Update:" can name its task by where it came from:
+   "Task: <Ref>:<Key>" (for example claude-20261203-quality-team-meeting:A6)
+   finds the action that an earlier note created, so Claude can tick off
+   or move on work it wrote in, without knowing the Hub's own task ID.
    v1.6 · 10/12/26 · Evidence "Type: devobs" saves an Instructional
    Coaching session (shows in Instructional Coaching, the area log and
    the Home coaching count), for coaching written up by Claude.
@@ -162,6 +166,15 @@
 
   /* ctx: { areas: ['QUA', ...], areaNames: ['Quality & Standards', ...],
    *        focuses: { F1: {id, title} }, loops: { L1: {id, title} } } */
+  // A task named by its Hub ID, or by the note it came from: "<Ref>:<Key>".
+  function _taskRef(v, ctx) {
+    var t = String(v || '').trim();
+    if (!t) return null;
+    if (ctx.taskIds && ctx.taskIds[t]) return t;
+    if (ctx.taskByImport && ctx.taskByImport[t.toLowerCase()]) return ctx.taskByImport[t.toLowerCase()];
+    return null;
+  }
+
   function niParse(text, ctx) {
     ctx = ctx || {};
     var lines = _clean(text);
@@ -322,7 +335,10 @@
       if (it.kind === 'cpd' && !_isNone(f.Type) && NI_CPD_TYPES.indexOf(f.Type.toLowerCase()) < 0) e('CPD type "' + f.Type + '" not recognised. Use ' + NI_CPD_TYPES.join(', ') + '.');
       if (it.kind === 'date' && !_isNone(f.Kind) && NI_DATE_KINDS.indexOf(f.Kind) < 0) e('Date kind "' + f.Kind + '" not recognised.');
       if ((it.kind === 'action' || it.kind === 'update') && !_isNone(f.Status) && NI_STATUS.indexOf(f.Status) < 0) e('Status "' + f.Status + '" not recognised.');
-      if (it.kind === 'update' && !_isNone(f.Task) && ctx.taskIds && !ctx.taskIds[String(f.Task).trim()]) e('Task "' + it.title + '" is not in the Hub any more. It may have been deleted.');
+      if (it.kind === 'update' && !_isNone(f.Task) && ctx.taskIds && !_taskRef(f.Task, ctx)) {
+        if (/:[A-Za-z]\d+$/.test(String(f.Task).trim())) e('Task "' + it.title + '" (' + String(f.Task).trim() + ') is not in the Hub. Save the note it came from first, or check it was not deleted.');
+        else e('Task "' + it.title + '" is not in the Hub any more. It may have been deleted.');
+      }
       if (it.kind === 'update' && _isNone(f.Do) && _isNone(f.Due) && _isNone(f.Status) && _isNone(f.Steps) && _isNone(f.Detail)) e('Update "' + it.title + '" does not change anything.');
 
       if (!_isNone(f.Check) && /^yes/i.test(f.Check)) w('Marked for checking: ' + (f.Check.replace(/^yes\s*[-:]?\s*/i, '') || 'no reason given') + '.');
@@ -529,7 +545,7 @@
         if (!_isNone(f.Due)) ch.date = _parseDate(f.Due);
         if (!_isNone(f.Status)) ch.status = f.Status;
         if (!_isNone(f.Detail)) ch.notes = f.Detail;
-        op.entity = { entryId: String(f.Task).trim(), changes: ch, addSteps: _steps(f.Steps, id),
+        op.entity = { entryId: _taskRef(f.Task, ctx) || String(f.Task).trim(), changes: ch, addSteps: _steps(f.Steps, id),
           date: ch.doDate || ch.date || null, importId: importId(f.Key) };
       } else if (it.kind === 'date') {
         var kind = _isNone(f.Kind) ? 'deadline' : f.Kind;

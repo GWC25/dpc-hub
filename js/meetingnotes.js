@@ -1,6 +1,9 @@
 /* ================================================================
    meetingnotes.js — DPC Hub
    Meeting notes page (October 2026).
+   v1.8 · 11/12/26 · task updates can name the task by the note it came
+   from (Ref:Key), so ctx carries taskByImport alongside taskIds. Detail on
+   an update now adds to the task's notes instead of replacing them.
    v1.7 · 01/12/26 · "## Plan:" blocks save a DA&I Area Action Plan to the
    area's plans tab (dai-plans.js), and undo removes it again.
    v1.6 · 30/11/26 · imports can now create or update a Current Focus and
@@ -271,9 +274,9 @@ function _mnContext() {
   const loopList = (typeof getOpenGapAFIs === 'function' ? getOpenGapAFIs() : ((window.DPC_DATA.afi && window.DPC_DATA.afi.afis) || []))
     .slice().sort(byCreated);
   const ctx = { areas: areas.map(a => a.areaCode), areaNames: areas.map(a => a.areaName || ''), areaList: areas,
-    focuses: {}, loops: {}, focusCodeById: {}, loopCodeById: {}, focusList, loopList, taskIds: {}, focusTags: {} };
+    focuses: {}, loops: {}, focusCodeById: {}, loopCodeById: {}, focusList, loopList, taskIds: {}, taskByImport: {}, focusTags: {} };
   focusList.forEach(f => { ctx.focusTags[f.focusId] = f.frameworkTags || []; });
-  _mnCalendar().forEach(e => { if (e.entryType === 'task') ctx.taskIds[e.entryId] = true; });
+  _mnCalendar().forEach(e => { if (e.entryType === 'task') { ctx.taskIds[e.entryId] = true; if (e.importId) ctx.taskByImport[String(e.importId).toLowerCase()] = e.entryId; } });
   focusList.forEach((f, i) => { const c = 'F' + (i + 1); ctx.focuses[c] = { id: f.focusId, title: f.title || 'Untitled focus' }; ctx.focusCodeById[f.focusId] = c; });
   loopList.forEach((l, i) => {
     const c = 'L' + (i + 1);
@@ -1099,7 +1102,11 @@ async function _mnApply(e, offlineOk) {
       if (!task) return;
       const prev = JSON.parse(JSON.stringify(task));
       const have = (task.microTasks || []).map(m => String(m.title).toLowerCase());
-      const merged = { ...task, ...ent.changes,
+      const ch = { ...ent.changes };
+      // A note on an update adds to the task's notes; it never wipes them (11/12/26).
+      if (ch.notes && task.notes && task.notes.indexOf(ch.notes) < 0) ch.notes = task.notes + '\n\n' + ch.notes;
+      else if (ch.notes && task.notes) ch.notes = task.notes;
+      const merged = { ...task, ...ch,
         microTasks: (task.microTasks || []).concat(ent.addSteps.filter(m => have.indexOf(m.title.toLowerCase()) < 0)),
         updateImportIds: (task.updateImportIds || []).filter(x => x !== ent.importId).concat([ent.importId]) };
       saveCalendarEntry(merged);
