@@ -1,5 +1,5 @@
 /* ================================================================
-   inspection.js · DPC Hub · v1.0 · 11/12/26
+   inspection.js · DPC Hub · v1.0.1 · 11/12/26 · field hint reworded (data check)
    Inspection evidence: answers to the Vice Principal's Digital Toolkit
    Evidence document (CTT, L&G, Inclusion, Achievement, P&D and the
    eight pieces of Specific Evidence). Due 13 January 2027.
@@ -232,7 +232,7 @@ function _inspEditHTML(sec, q, ref, a) {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
       ${[['str', 'Strengths', a.strengths], ['wk', 'Weaknesses and gaps', a.weaknesses], ['act', 'Next steps', a.actions]].map(([k, l, v]) => `
       <div class="form-group"><label class="form-label" for="insp-${k}-${id}">${l}</label>
-        <p class="form-hint" id="insp-${k}-hint-${id}">One per line.</p>
+        <p class="form-hint" id="insp-${k}-hint-${id}">Put each one on its own line.</p>
         <textarea id="insp-${k}-${id}" class="form-textarea" rows="5" aria-describedby="insp-${k}-hint-${id}">${_iEsc(v.join('\n'))}</textarea></div>`).join('')}
     </div>
     <fieldset style="border:1px solid var(--color-border);border-radius:8px;padding:12px;margin:0 0 12px;">
