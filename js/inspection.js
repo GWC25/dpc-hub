@@ -1,5 +1,6 @@
 /* ================================================================
    inspection.js · DPC Hub · v1.1 · 11/12/26 · Hub evidence found, tagged and linked to each question; evidence pack for Claude
+   v1.3 · 11/12/26 · how it works strip; drafts picked up from the OneDrive "Inspection evidence" folder; Century digital skills baseline (totals only); fuller Word report
    v1.2 · 11/12/26 · evidence pack swaps known staff names for initials and reports how many
    v1.0.1 · 11/12/26 · field hint reworded (data check)
    Inspection evidence: answers to the Vice Principal's Digital Toolkit
@@ -45,6 +46,19 @@
      (area codes, dates, record type, title and summary as logged, which
      the Hub keeps to initials). No emails, no staff list, no learner
      data. Graeme decides whether to attach it in a Claude chat.
+
+   Century digital skills baseline (v1.3)
+     The Digital Learning Team's Century "Digital Skills Smart Initial
+     Assessment" markbook (.xlsx) is read in the browser and only totals
+     are kept: learners set the assessment, completed, in progress, not
+     started, suggested level and sub-level, and level by age band. No
+     learner ID, student number or date of birth is stored. Saved as
+     inspection.century and offered as Hub evidence.
+
+   Drafts from the folder (v1.3)
+     Claude's draft files can be saved into the OneDrive folder's
+     "Inspection evidence" subfolder; the page offers any it has not
+     imported yet, so there is no file picker to find.
 
    Reports
      Word: the whole document, one area, or the gap list. Downloaded, or
@@ -123,7 +137,7 @@ function _inspRecTitle(a) {
 }
 
 // ── Evidence pool and linking (v1.1) ──────────────────────────
-const INSP_KIND_LABEL = { activity: 'Logged activity', cpd: 'CPD delivered', focus: 'Current Focus', resource: 'Resource made', plan: 'Head of Area action plan', 'agg-hc': 'Health check totals', 'agg-dai': 'DA&I confidence totals' };
+const INSP_KIND_LABEL = { activity: 'Logged activity', cpd: 'CPD delivered', focus: 'Current Focus', resource: 'Resource made', plan: 'Head of Area action plan', 'agg-hc': 'Health check totals', 'agg-dai': 'DA&I confidence totals', 'agg-century': 'Century digital skills baseline' };
 function _iCut(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 
 function inspPool() {
@@ -154,8 +168,99 @@ function inspPool() {
     const reg = dr.filter(r => r.source === 'registration').length, ref = dr.filter(r => r.source === 'reflection').length;
     out.push({ key: 'agg:dai', kind: 'agg-dai', type: '', date: '', area: '', title: `DA&I confidence: ${reg} registrations (before) and ${ref} How's it going reflections (after)`, text: 'confidence before after reflection training accessibility inclusion da&i' });
   }
+  const ce = inspStore().century;
+  if (ce && ce.completed) {
+    out.push({ key: 'agg:century', kind: 'agg-century', type: '', date: ce.importedAt || '', area: 'Cross-college',
+      title: `Century digital skills initial assessment: ${ce.completed} of ${ce.total} learners completed; ${_iPct(ce.belowL1, ce.completed)} below Level 1`,
+      text: 'learner digital skills baseline initial assessment starting points century essential digital skills' });
+  }
   _insp.pool = out;
   return out;
+}
+function _iPct(n, d) { return d ? Math.round(100 * n / d) + '%' : '0%'; }
+
+// ── Century digital skills baseline (v1.3) ─────────────────────
+// Reads the markbook in the browser and keeps totals only.
+function inspCenturyFromRows(rows) {
+  const head = (rows[0] || []).map(h => String(h || '').trim().toLowerCase());
+  const col = name => head.indexOf(name);
+  const cProg = col('progress'), cLvl = col('suggested level'), cSub = col('sub-level'), cDob = col('date of birth'), cDate = col('completion date'), cName = col('assessment name');
+  if (cProg < 0 || cLvl < 0) throw new Error('this does not look like a Century assessment markbook (no Progress or Suggested Level column)');
+  const toDate = v => {
+    if (v == null || v === '') return null;
+    if (typeof v === 'number') return new Date(Math.round((v - 25569) * 864e5));
+    const m = String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null;
+  };
+  const band = d => {
+    if (!d) return 'Age not known';
+    const ref = new Date(new Date().getMonth() >= 8 ? new Date().getFullYear() : new Date().getFullYear() - 1, 7, 31);
+    let a = ref.getFullYear() - d.getFullYear(); if (ref < new Date(ref.getFullYear(), d.getMonth(), d.getDate())) a--;
+    return a <= 18 ? '16 to 18' : a <= 23 ? '19 to 23' : '24 and over';
+  };
+  const c = { total: 0, completed: 0, inProgress: 0, notStarted: 0, levels: {}, sub: {}, byAge: {}, byMonth: {}, assessment: '' };
+  rows.slice(1).forEach(r => {
+    if (!r || r.every(v => v == null || v === '')) return;
+    c.total++;
+    if (!c.assessment && cName >= 0) c.assessment = String(r[cName] || '');
+    const prog = String(r[cProg] || '').trim();
+    if (prog === 'Completed') {
+      c.completed++;
+      const lv = String(r[cLvl] || 'Not given'), sb = cSub >= 0 ? String(r[cSub] || '') : '';
+      c.levels[lv] = (c.levels[lv] || 0) + 1;
+      if (sb) c.sub[lv + ' ' + sb] = (c.sub[lv + ' ' + sb] || 0) + 1;
+      const b = band(cDob >= 0 ? toDate(r[cDob]) : null);
+      c.byAge[b] = c.byAge[b] || {}; c.byAge[b][lv] = (c.byAge[b][lv] || 0) + 1;
+      const cd = cDate >= 0 ? toDate(r[cDate]) : null;
+      if (cd) { const k = cd.getFullYear() + '-' + String(cd.getMonth() + 1).padStart(2, '0'); c.byMonth[k] = (c.byMonth[k] || 0) + 1; }
+    } else if (prog) c.inProgress++; else c.notStarted++;
+  });
+  c.belowL1 = Object.entries(c.levels).filter(([k]) => !/^L[1-9]/i.test(k)).reduce((n, [, v]) => n + v, 0);
+  return c;
+}
+async function inspImportCentury(file) {
+  if (typeof XLSX === 'undefined') throw new Error('the spreadsheet reader has not loaded');
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null, blankrows: false });
+  const c = inspCenturyFromRows(rows);
+  inspStore().century = Object.assign(c, { importedAt: _iToday(), fileName: file.name, source: 'Digital Learning Team, Century' });
+  _inspMarkDirty();
+  return c;
+}
+function _inspCenturyHTML() {
+  const c = inspStore().century;
+  if (!c) return `<section style="${_iCard}" aria-labelledby="insp-cen-h"><h2 id="insp-cen-h" style="${_iH2}">Learner digital skills baseline (Century)</h2>
+    <p style="${_iSub}">Import the Digital Learning Team's Century "Digital Skills Smart Initial Assessment" markbook. Only totals are kept: no learner IDs, student numbers or dates of birth are saved.</p>
+    <button type="button" class="btn btn--secondary btn--sm insp-cen-btn">Import Century markbook</button></section>`;
+  const lv = Object.entries(c.levels).sort((a, b) => b[1] - a[1]);
+  const ages = Object.keys(c.byAge).sort();
+  const lvKeys = lv.map(x => x[0]);
+  return `<section style="${_iCard}" aria-labelledby="insp-cen-h"><h2 id="insp-cen-h" style="${_iH2}">Learner digital skills baseline (Century)</h2>
+    <p style="${_iSub}">${_iEsc(c.assessment || 'Digital skills initial assessment')}, from the ${_iEsc(c.source)}. Imported ${_iEsc(_iDate(c.importedAt))}. Totals only.</p>
+    <p style="font-size:var(--text-base);color:var(--color-slate);margin:0 0 12px;"><strong>${c.completed}</strong> of ${c.total} learners completed (${_iPct(c.completed, c.total)}); ${c.inProgress} in progress; ${c.notStarted} not started. <strong>${_iPct(c.belowL1, c.completed)}</strong> of those who completed were placed below Level 1.</p>
+    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:var(--text-sm);">
+      <caption style="text-align:left;font-weight:700;color:var(--color-navy);padding-bottom:6px;">Suggested level by age band (learners who completed)</caption>
+      <thead><tr><th scope="col" style="${_iTh}">Age band</th>${lvKeys.map(k => `<th scope="col" style="${_iTh}">${_iEsc(k)}</th>`).join('')}<th scope="col" style="${_iTh}">Below Level 1</th></tr></thead>
+      <tbody>${ages.map(a => { const r = c.byAge[a], tot = Object.values(r).reduce((x, y) => x + y, 0), bl = Object.entries(r).filter(([k]) => !/^L[1-9]/i.test(k)).reduce((n, [, v]) => n + v, 0);
+        return `<tr><th scope="row" style="${_iTd}text-align:left;">${_iEsc(a)}</th>${lvKeys.map(k => `<td style="${_iTd}">${r[k] || 0}</td>`).join('')}<td style="${_iTd}">${_iPct(bl, tot)}</td></tr>`; }).join('')}
+      <tr><th scope="row" style="${_iTd}text-align:left;">All</th>${lv.map(x => `<td style="${_iTd}"><strong>${x[1]}</strong></td>`).join('')}<td style="${_iTd}"><strong>${_iPct(c.belowL1, c.completed)}</strong></td></tr></tbody></table></div>
+    <p style="${_iSub}margin-top:10px;">Not available in this export: curriculum area, and a second assessment to show progress. Ask the Digital Learning Team for both.</p>
+    <button type="button" class="btn btn--ghost btn--sm insp-cen-btn">Import a newer markbook</button></section>`;
+}
+
+// ── Drafts waiting in the OneDrive folder (v1.3) ───────────────
+const INSP_DRAFT_DIR = 'Inspection evidence';
+async function _inspFolderDrafts() {
+  if (typeof listFilesInSubfolder !== 'function' || typeof hasFolderAccess !== 'function' || !hasFolderAccess()) return [];
+  try {
+    const done = new Set(inspStore().importedFiles || []);
+    const files = (await listFilesInSubfolder(INSP_DRAFT_DIR)).filter(f => /\.json$/i.test(f.name) && !done.has(f.name));
+    const out = [];
+    for (const f of files) {
+      try { const j = JSON.parse(await f.file.text()); if (j && j.format === 'dpc-inspection-draft v1') out.push({ name: f.name, json: j }); } catch (e) { /* not a draft */ }
+    }
+    return out;
+  } catch (e) { return []; }
 }
 const _iWordRx = {};
 function _iHas(text, w) {
@@ -316,6 +421,18 @@ function _inspRender() {
       </div>
     </div>
 
+    <section style="${_iCard}background:var(--color-light);" aria-labelledby="insp-how-h">
+      <h2 id="insp-how-h" style="${_iH2}font-size:var(--text-lg);">How this works</h2>
+      <ol style="list-style:decimal;margin:0;padding-left:22px;font-size:var(--text-sm);color:var(--color-slate);line-height:1.6;max-width:95ch;">
+        <li><strong>Link your evidence.</strong> "Find and link Hub evidence" matches your logged records to each question, here in your browser.</li>
+        <li><strong>Send the pack to Claude.</strong> "Evidence pack for Claude" downloads the linked records (names swapped for initials). Attach it in your Claude chat.</li>
+        <li><strong>Bring the answers back.</strong> Claude writes the answers as a draft file. Save it in your OneDrive DPC-Hub folder, in "${INSP_DRAFT_DIR}", and it appears below to import. Or use "Import draft".</li>
+        <li><strong>Edit and report.</strong> Every answer is editable here. "Word report: everything" builds the document for the VP from what is on this page.</li>
+      </ol>
+    </section>
+    <div id="insp-drafts" aria-live="polite"></div>
+    ${!all.some(x => inspAnswer(x.q.id).answer) ? `<div class="banner banner--amber" role="status" style="margin-bottom:16px;">No answers yet, so every question shows "Not started". Import Claude's draft (step 3) to fill them.</div>` : ''}
+
     <section style="${_iCard}" aria-labelledby="insp-prog-h">
       <h2 id="insp-prog-h" style="${_iH2}">Progress</h2>
       <p style="${_iSub}">${all.length} questions: ${total.strong} strong, ${total.partial} partial, ${total.gap} gaps, ${total['']} not started. Hub records linked: ${all.reduce((n, x) => n + inspLinked(x.q.id).length, 0)} links from ${inspPool().length} records the Hub holds.</p>
@@ -334,9 +451,23 @@ function _inspRender() {
         style="min-height:44px;padding:6px 14px;border-radius:8px;border:2px solid ${on ? 'var(--color-navy)' : 'var(--color-border)'};background:${on ? 'var(--color-navy)' : 'var(--color-white)'};color:${on ? 'var(--color-white)' : 'var(--color-navy)'};font:bold var(--text-sm) Arial,sans-serif;cursor:pointer;">${_iEsc(t.label)}</button>`; }).join('')}
     </div>
     <div id="insp-panel" role="tabpanel" aria-labelledby="insp-tab-${_insp.tab}" tabindex="0">
+      ${_insp.tab === 'pd' || _insp.tab === 'ach' ? _inspCenturyHTML() : ''}
       ${_insp.tab === 'gaps' ? _inspGapsHTML(all) : _inspSectionHTML(tk.sections.find(s => s.id === _insp.tab))}
-    </div>`;
+    </div>
+    <input type="file" id="insp-cen-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>`;
   _inspWire(host);
+  _inspFolderDrafts().then(list => {
+    const slot = document.getElementById('insp-drafts');
+    if (!slot || !list.length) return;
+    slot.innerHTML = `<section style="${_iCard}border:2px solid var(--color-teal);" aria-labelledby="insp-dr-h"><h2 id="insp-dr-h" style="${_iH2}font-size:var(--text-lg);">Draft${list.length === 1 ? '' : 's'} from Claude ready to import</h2>
+      <ul style="list-style:none;margin:0;padding:0;">${list.map((d, i) => `<li style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--color-border);font-size:var(--text-sm);color:var(--color-slate);">
+        <span>${_iEsc(d.name)}${d.json.basedOn ? ` (${_iEsc(d.json.basedOn)})` : ''}: ${Object.keys(d.json.answers || {}).length} answers</span>
+        <button type="button" class="btn btn--primary btn--sm" data-dr="${i}">Import this draft</button></li>`).join('')}</ul></section>`;
+    slot.querySelectorAll('[data-dr]').forEach(b => b.addEventListener('click', () => {
+      const d = list[+b.dataset.dr];
+      try { inspImportDraft(d.json, d.name); } catch (err) { UI.showToast('error', 'That draft could not be imported: ' + _iEsc(err.message)); }
+    }));
+  });
 }
 
 function _inspSWTable(sec) {
@@ -554,6 +685,14 @@ function _inspWire(host) {
   host.querySelectorAll('.insp-link').forEach(b => relink(b, () => inspLink(b.dataset.q, b.dataset.key, b.dataset.why, +b.dataset.score), 'Linked.'));
   host.querySelectorAll('.insp-unlink').forEach(b => relink(b, () => inspUnlink(b.dataset.q, b.dataset.key), 'Unlinked. It will not be suggested again for this question.'));
   host.querySelectorAll('.insp-dismiss').forEach(b => relink(b, () => inspDismiss(b.dataset.q, b.dataset.key), 'Marked not relevant.'));
+  const cenFile = host.querySelector('#insp-cen-file');
+  host.querySelectorAll('.insp-cen-btn').forEach(b => b.addEventListener('click', () => cenFile.click()));
+  cenFile?.addEventListener('change', async () => {
+    const f = cenFile.files && cenFile.files[0]; if (!f) return;
+    try { const c = await inspImportCentury(f); _inspRender(); UI.showToast('success', `Century baseline imported: ${c.completed} of ${c.total} learners completed. Totals only were kept.`); document.getElementById('insp-cen-h')?.focus(); }
+    catch (err) { UI.showToast('error', 'Could not read that markbook: ' + _iEsc(err.message)); }
+    cenFile.value = '';
+  });
   host.querySelector('#insp-word-all')?.addEventListener('click', () => inspWordReport('all'));
   host.querySelector('#insp-word-gaps')?.addEventListener('click', () => inspWordReport('gaps'));
   const file = host.querySelector('#insp-import');
@@ -561,7 +700,7 @@ function _inspWire(host) {
   file?.addEventListener('change', async () => {
     const f = file.files && file.files[0];
     if (!f) return;
-    try { inspImportDraft(JSON.parse(await f.text())); }
+    try { inspImportDraft(JSON.parse(await f.text()), f.name); }
     catch (err) { UI.showToast('error', 'That file could not be read as a draft: ' + _iEsc(err.message)); }
     file.value = '';
   });
@@ -614,7 +753,7 @@ function _inspHubDialog(qid, tag, trigger) {
 // ── Import a draft ────────────────────────────────────────────
 // Fills empty answers and adds evidence lines not already there. Never
 // overwrites an answer that has been edited in the Hub.
-function inspImportDraft(json) {
+function inspImportDraft(json, fileName) {
   if (!json || json.format !== 'dpc-inspection-draft v1' || !json.answers) throw new Error('not a DPC inspection draft file');
   const valid = new Set(_inspAllQs().map(x => x.q.id));
   let filled = 0, merged = 0, skipped = 0;
@@ -641,6 +780,7 @@ function inspImportDraft(json) {
     }
   });
   inspStore().importedAt = _iToday();
+  if (fileName) { const st = inspStore(); st.importedFiles = (st.importedFiles || []).concat([fileName]); }
   _inspMarkDirty();
   _inspRender();
   UI.showToast('success', `Draft imported: ${filled} answers filled, ${merged} edited answers kept with new evidence added${skipped ? `, ${skipped} not matched` : ''}.`);
@@ -661,37 +801,62 @@ function inspReportDoc(kind) {
     return { title: 'Digital toolkit evidence: gaps and actions', blocks: b };
   }
   const c = inspCounts(all);
+  // v1.3: same layout as the document Claude drafted, so the Hub's report
+  // is the document: how to read it, summary, then each area with its
+  // strengths and weaknesses table, the answers, and the gap list.
+  b.push({ type: 'para', text: "Response to the Vice Principal's request for digital evidence against the inspection toolkit areas: Curriculum, Teaching and Training; Leadership and Governance; Inclusion; Achievement; Participation and Development; and the eight pieces of Specific Evidence." });
+  b.push({ type: 'heading', level: 2, text: 'How to read this document' });
+  b.push({ type: 'para', text: 'Each section follows the order of the toolkit document. For every question there is an answer, a status, the evidence and where to find it, and the next steps. Each section opens with a strengths and weaknesses table.' });
+  b.push({ type: 'bullets', items: ['Strong: clear evidence is in place and can be shown on request.',
+    'Partial: evidence exists but is incomplete, or shows staff practice without learner impact yet.',
+    'Gap: evidence has not yet been collected. The next steps say how it will be.'] });
+  b.push({ type: 'para', text: 'Colleagues are named by initials only. No learner is named. The evidence is held in the DPC Hub, where this document is kept and updated.' });
   b.push({ type: 'heading', level: 2, text: 'Summary' });
-  b.push({ type: 'para', text: `This document answers each question in the Digital Toolkit Evidence request. Of ${all.length} questions, ${c.strong} are strong, ${c.partial} partial and ${c.gap} are gaps${c[''] ? `, with ${c['']} not started` : ''}. Each answer lists the evidence and where to find it. Colleagues are named by initials only and no learner is named.` });
-  b.push({ type: 'table', caption: 'Status by area', head: ['Area', 'Strong', 'Partial', 'Gap', 'Not started'],
-    rows: tk.sections.map(s => { const k = inspCounts(all.filter(x => x.sec.id === s.id)); return [s.num + '. ' + s.title, String(k.strong), String(k.partial), String(k.gap), String(k[''])]; }) });
+  b.push({ type: 'para', text: `There are ${all.length} questions. ${c.strong} are strong, ${c.partial} are partial and ${c.gap} are gaps${c[''] ? `, with ${c['']} not started` : ''}.` });
+  b.push({ type: 'table', caption: 'Status by area', head: ['Area', 'Strong', 'Partial', 'Gap', 'Questions'],
+    rows: tk.sections.map(s => { const k = inspCounts(all.filter(x => x.sec.id === s.id)); return [s.num + '. ' + s.title, String(k.strong), String(k.partial), String(k.gap), String(s.questions.length)]; }) });
+  const ce = inspStore().century;
+  if (ce && ce.completed) {
+    b.push({ type: 'heading', level: 2, text: 'Learner digital skills baseline' });
+    b.push({ type: 'para', text: `${ce.assessment || 'Digital skills initial assessment'} (${ce.source}). ${ce.completed} of ${ce.total} learners completed it (${_iPct(ce.completed, ce.total)}). ${_iPct(ce.belowL1, ce.completed)} of those who completed were placed below Level 1.` });
+    const lvKeys = Object.keys(ce.levels);
+    b.push({ type: 'table', caption: 'Suggested level by age band (learners who completed)', head: ['Age band'].concat(lvKeys, ['Below Level 1']),
+      rows: Object.keys(ce.byAge).sort().map(a => { const r = ce.byAge[a], tot = Object.values(r).reduce((x, y) => x + y, 0), bl = Object.entries(r).filter(([k]) => !/^L[1-9]/i.test(k)).reduce((n, [, v]) => n + v, 0);
+        return [a].concat(lvKeys.map(k => String(r[k] || 0)), [_iPct(bl, tot)]); }) });
+  }
   tk.sections.forEach(s => {
     b.push({ type: 'heading', level: 2, text: s.num + '. ' + s.title });
     b.push({ type: 'para', text: 'Focus: ' + s.focus });
     const qs = all.filter(x => x.sec.id === s.id);
-    b.push({ type: 'table', caption: 'Strengths and weaknesses', head: ['Ref', 'Status', 'Strengths', 'Weaknesses and gaps'],
-      rows: qs.map(x => { const a = inspAnswer(x.q.id); return [x.ref, st(a.status), a.strengths.join('\n') || 'None recorded', a.weaknesses.join('\n') || 'None recorded']; }) });
+    b.push({ type: 'table', caption: 'Strengths and weaknesses', head: ['Ref', 'Question', 'Status', 'Strengths', 'Weaknesses and gaps'],
+      rows: qs.map(x => { const a = inspAnswer(x.q.id); return [x.ref, x.q.label || x.q.text, st(a.status), a.strengths.join('\n') || 'None recorded', a.weaknesses.join('\n') || 'None recorded']; }) });
     qs.forEach(x => {
       const a = inspAnswer(x.q.id);
       b.push({ type: 'heading', level: 3, text: x.ref + ' ' + _inspQTitle(x) });
       b.push({ type: 'para', text: 'Status: ' + st(a.status) });
       b.push({ type: 'para', text: a.answer || 'No answer yet.' });
-      if (a.evidence.length) { b.push({ type: 'para', text: 'Evidence' }); b.push({ type: 'bullets', items: a.evidence.map(e => e.title + (e.where ? ' (' + e.where + ')' : '')) }); }
+      if (a.evidence.length) { b.push({ type: 'para', text: 'Evidence and where to find it' }); b.push({ type: 'bullets', items: a.evidence.map(e => e.title + (e.where ? ' (' + e.where + ')' : '')) }); }
       const hub = inspLinked(x.q.id);
       if (hub.length) {
         b.push({ type: 'para', text: `Hub records linked (${hub.length})` });
-        b.push({ type: 'bullets', items: hub.slice(0, 12).map(l => _iCut(l.item.title, 200)).concat(hub.length > 12 ? [`and ${hub.length - 12} more in the DPC Hub`] : []) });
+        b.push({ type: 'bullets', items: hub.slice(0, 8).map(l => _iCut(l.item.title, 160)).concat(hub.length > 8 ? [`and ${hub.length - 8} more in the DPC Hub`] : []) });
       }
       if (a.actions.length) { b.push({ type: 'para', text: 'Next steps' }); b.push({ type: 'bullets', items: a.actions }); }
     });
   });
-  return { title: 'Digital toolkit evidence', blocks: b };
+  const gaps = all.map(x => ({ ...x, a: inspAnswer(x.q.id) })).filter(x => x.a.status !== 'strong')
+    .sort((p, q) => INSP_STATUS[p.a.status || ''].order - INSP_STATUS[q.a.status || ''].order || p.ref.localeCompare(q.ref, undefined, { numeric: true }));
+  b.push({ type: 'heading', level: 2, text: 'Gaps and actions' });
+  b.push({ type: 'para', text: `${gaps.length} questions are not yet strong. Gaps are listed first, then partial answers.` });
+  b.push({ type: 'table', caption: 'Gaps and actions', head: ['Ref', 'Question', 'Status', 'What is missing', 'Next steps'],
+    rows: gaps.map(r => [r.ref, r.sec.short + ': ' + (r.q.label || r.q.text), st(r.a.status), r.a.weaknesses.join('\n') || 'Not recorded', r.a.actions.join('\n') || 'Not recorded']) });
+  return { title: 'Digital Toolkit Evidence', blocks: b };
 }
 
 async function inspWordReport(kind) {
   if (typeof buildDocx !== 'function') return;
   const d = inspReportDoc(kind);
-  const bytes = buildDocx({ title: d.title, subtitle: `Digital Pedagogy Coach, Quality Team. Produced ${_iDate(_iToday())} from the DPC Hub. Due ${_iDate(_insp.toolkit.due)}.`, blocks: d.blocks });
+  const bytes = buildDocx({ title: d.title, subtitle: `Weston College. Prepared by the Digital Pedagogy Coach, Quality Team. Produced ${_iDate(_iToday())} from the DPC Hub. Due ${_iDate(_insp.toolkit.due)}.`, blocks: d.blocks });
   const name = safeFilename(`${d.title} ${_iToday()}`, 'docx');
   if (typeof hasFolderAccess === 'function' && hasFolderAccess()) {
     try { const where = await saveBytesToFolder(name, bytes, 'Inspection evidence'); UI.showToast('success', `Saved to your OneDrive folder: ${_iEsc(where)}. A copy is downloading too.`); }

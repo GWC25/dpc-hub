@@ -474,7 +474,9 @@
               "markbook",
               "early warning"
             ],
-            "kinds": []
+            "kinds": [
+              "agg-century"
+            ]
           }
         },
         {
@@ -540,7 +542,9 @@
               "progress",
               "digital skills"
             ],
-            "kinds": []
+            "kinds": [
+              "agg-century"
+            ]
           }
         }
       ]
@@ -583,7 +587,9 @@
               "essential digital",
               "v level"
             ],
-            "kinds": []
+            "kinds": [
+              "agg-century"
+            ]
           }
         },
         {
@@ -815,7 +821,9 @@
               "concern",
               "barrier"
             ],
-            "kinds": []
+            "kinds": [
+              "agg-century"
+            ]
           }
         }
       ]
