@@ -1,5 +1,6 @@
 /* ================================================================
    inspection.js · DPC Hub · v1.1 · 11/12/26 · Hub evidence found, tagged and linked to each question; evidence pack for Claude
+   v1.4 · 11/12/26 · drafts arrive through the encrypted Claude inbox (inbox/inspection/, same passphrase as From Claude); evidence pack kept up to date in OneDrive Claude/ for the desktop app
    v1.3.1 · 11/12/26 · clearer empty state with its own import button
    v1.3 · 11/12/26 · how it works strip; drafts picked up from the OneDrive "Inspection evidence" folder; Century digital skills baseline (totals only); fuller Word report
    v1.2 · 11/12/26 · evidence pack swaps known staff names for initials and reports how many
@@ -61,6 +62,18 @@
      "Inspection evidence" subfolder; the page offers any it has not
      imported yet, so there is no file picker to find.
 
+   Two way, no downloads (v1.4)
+     Claude to Hub: Claude keeps the plain draft in the private Files
+     repository and publishes an encrypted copy to inbox/inspection/ in
+     this repository (tools/publish-inspection.py in Files). This page
+     unlocks it with the From Claude passphrase already saved in this
+     browser and offers it to import. Nothing changes until Graeme
+     presses Import.
+     Hub to Claude: after every change the Hub writes the evidence pack
+     to the OneDrive folder at Claude/inspection-evidence-pack.json,
+     beside tasks-for-claude.json. Claude reads it when Graeme chats
+     from the Claude desktop app with the folder linked.
+
    Reports
      Word: the whole document, one area, or the gap list. Downloaded, or
      saved to the OneDrive folder under "Inspection evidence".
@@ -100,6 +113,7 @@ function _inspSave(qid, rec) {
 }
 function _inspMarkDirty() {
   try { if (typeof _dirty !== 'undefined') _dirty.add(INSP_FILE); if (typeof _writeLocalSnapshot === 'function') _writeLocalSnapshot(); } catch (e) { /* saved next cycle */ }
+  _inspQueuePack();
 }
 
 // ── Toolkit (questions) ───────────────────────────────────────
@@ -247,6 +261,46 @@ function _inspCenturyHTML() {
       <tr><th scope="row" style="${_iTd}text-align:left;">All</th>${lv.map(x => `<td style="${_iTd}"><strong>${x[1]}</strong></td>`).join('')}<td style="${_iTd}"><strong>${_iPct(c.belowL1, c.completed)}</strong></td></tr></tbody></table></div>
     <p style="${_iSub}margin-top:10px;">Not available in this export: curriculum area, and a second assessment to show progress. Ask the Digital Learning Team for both.</p>
     <button type="button" class="btn btn--ghost btn--sm insp-cen-btn">Import a newer markbook</button></section>`;
+}
+
+// ── Drafts in the encrypted Claude inbox (v1.4) ────────────────
+const INSP_INBOX = 'inbox/inspection/';
+async function _inspInboxDrafts() {
+  if (typeof _ciGet !== 'function' || typeof _ciKey !== 'function') return { list: [] };
+  const pass = _ciGet(CI_PASS_KEY);
+  try {
+    const res = await fetch(INSP_INBOX + 'index.json', { cache: 'no-store' });
+    if (!res.ok) return { list: [] };
+    const idx = await res.json();
+    if (!idx.files || !idx.files.length) return { list: [] };
+    if (!pass) return { list: [], needPass: idx.files.length };
+    const key = await _ciKey(pass, idx.salt, idx.iter);
+    const done = new Set(inspStore().importedFiles || []);
+    const out = [];
+    for (const f of idx.files) {
+      try {
+        const r = await fetch(INSP_INBOX + f, { cache: 'no-store' });
+        const item = await _ciDecrypt(key, await r.json());
+        if (item && item.json && item.json.format === 'dpc-inspection-draft v1' && !done.has(item.name)) out.push({ name: item.name, json: item.json, via: 'Claude inbox' });
+      } catch (e) { /* skip a file that will not unlock */ }
+    }
+    return { list: out };
+  } catch (e) { return { list: [] }; }
+}
+
+// ── Evidence pack kept in OneDrive for Claude (v1.4) ───────────
+let _inspPackTimer = null, _inspPackSig = null;
+function _inspQueuePack() {
+  clearTimeout(_inspPackTimer);
+  _inspPackTimer = setTimeout(async () => {
+    if (typeof hasFolderAccess !== 'function' || !hasFolderAccess() || !_insp.toolkit) return;
+    try {
+      const body = JSON.stringify(inspEvidencePack(), null, 1);
+      if (body === _inspPackSig) return;
+      await saveBytesToFolder('inspection-evidence-pack.json', new TextEncoder().encode(body + '\n'), 'Claude');
+      _inspPackSig = body;
+    } catch (e) { /* tried again after the next change */ }
+  }, 4000);
 }
 
 // ── Drafts waiting in the OneDrive folder (v1.3) ───────────────
@@ -426,8 +480,8 @@ function _inspRender() {
       <h2 id="insp-how-h" style="${_iH2}font-size:var(--text-lg);">How this works</h2>
       <ol style="list-style:decimal;margin:0;padding-left:22px;font-size:var(--text-sm);color:var(--color-slate);line-height:1.6;max-width:95ch;">
         <li><strong>Link your evidence.</strong> "Find and link Hub evidence" matches your logged records to each question, here in your browser.</li>
-        <li><strong>Send the pack to Claude.</strong> "Evidence pack for Claude" downloads the linked records (names swapped for initials). Attach it in your Claude chat.</li>
-        <li><strong>Bring the answers back.</strong> Claude writes the answers as a draft file. Save it in your OneDrive DPC-Hub folder, in "${INSP_DRAFT_DIR}", and it appears below to import. Or use "Import draft".</li>
+        <li><strong>Claude reads your evidence.</strong> After every change the Hub keeps the evidence pack (names swapped for initials) in your OneDrive folder, in Claude. Chat from the Claude desktop app with the folder linked and Claude reads it. No desktop app? "Evidence pack for Claude" downloads it to attach instead.</li>
+        <li><strong>Claude's answers arrive here.</strong> Claude sends drafts through your encrypted From Claude inbox. They appear below with an Import button. Nothing changes until you press it.</li>
         <li><strong>Edit and report.</strong> Every answer is editable here. "Word report: everything" builds the document for the VP from what is on this page.</li>
       </ol>
     </section>
@@ -461,12 +515,18 @@ function _inspRender() {
     </div>
     <input type="file" id="insp-cen-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>`;
   _inspWire(host);
-  _inspFolderDrafts().then(list => {
+  Promise.all([_inspInboxDrafts(), _inspFolderDrafts()]).then(([inb, fold]) => {
     const slot = document.getElementById('insp-drafts');
-    if (!slot || !list.length) return;
+    if (!slot) return;
+    const seen = new Set(), list = [];
+    inb.list.concat(fold).forEach(d => { if (!seen.has(d.name)) { seen.add(d.name); list.push(d); } });
+    if (!list.length) {
+      if (inb.needPass) slot.innerHTML = `<div class="banner banner--amber" role="status" style="margin-bottom:16px;">Claude has sent ${inb.needPass} draft${inb.needPass === 1 ? '' : 's'}, locked. Add your passphrase once in Meeting notes &gt; From Claude, then come back here.</div>`;
+      return;
+    }
     slot.innerHTML = `<section style="${_iCard}border:2px solid var(--color-teal);" aria-labelledby="insp-dr-h"><h2 id="insp-dr-h" style="${_iH2}font-size:var(--text-lg);">Draft${list.length === 1 ? '' : 's'} from Claude ready to import</h2>
       <ul style="list-style:none;margin:0;padding:0;">${list.map((d, i) => `<li style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--color-border);font-size:var(--text-sm);color:var(--color-slate);">
-        <span>${_iEsc(d.name)}${d.json.basedOn ? ` (${_iEsc(d.json.basedOn)})` : ''}: ${Object.keys(d.json.answers || {}).length} answers</span>
+        <span>${_iEsc(d.name)}${d.via ? `, from the ${_iEsc(d.via)}` : ', from your OneDrive folder'}${d.json.basedOn ? ` (${_iEsc(d.json.basedOn)})` : ''}: ${Object.keys(d.json.answers || {}).length} answers</span>
         <button type="button" class="btn btn--primary btn--sm" data-dr="${i}">Import this draft</button></li>`).join('')}</ul></section>`;
     slot.querySelectorAll('[data-dr]').forEach(b => b.addEventListener('click', () => {
       const d = list[+b.dataset.dr];
