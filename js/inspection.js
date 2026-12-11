@@ -1,5 +1,6 @@
 /* ================================================================
    inspection.js · DPC Hub · v1.1 · 11/12/26 · Hub evidence found, tagged and linked to each question; evidence pack for Claude
+   v1.3.1 · 11/12/26 · clearer empty state with its own import button
    v1.3 · 11/12/26 · how it works strip; drafts picked up from the OneDrive "Inspection evidence" folder; Century digital skills baseline (totals only); fuller Word report
    v1.2 · 11/12/26 · evidence pack swaps known staff names for initials and reports how many
    v1.0.1 · 11/12/26 · field hint reworded (data check)
@@ -431,7 +432,11 @@ function _inspRender() {
       </ol>
     </section>
     <div id="insp-drafts" aria-live="polite"></div>
-    ${!all.some(x => inspAnswer(x.q.id).answer) ? `<div class="banner banner--amber" role="status" style="margin-bottom:16px;">No answers yet, so every question shows "Not started". Import Claude's draft (step 3) to fill them.</div>` : ''}
+    ${!all.some(x => inspAnswer(x.q.id).answer) ? `<section style="${_iCard}border:3px solid var(--color-amber);background:var(--color-amber-lt);" aria-labelledby="insp-empty-h">
+      <h2 id="insp-empty-h" style="${_iH2}">No answers in the Hub yet</h2>
+      <p style="margin:0 0 12px;font-size:var(--text-base);color:var(--color-navy);max-width:80ch;">The answers, statuses and evidence come from Claude's draft file (for example inspection-draft-3.json). Until it is imported every question shows "Not started". Linking Hub records does not fill the answers.</p>
+      <button type="button" class="btn btn--primary" id="insp-empty-import">Import Claude's draft file</button>
+    </section>` : ''}
 
     <section style="${_iCard}" aria-labelledby="insp-prog-h">
       <h2 id="insp-prog-h" style="${_iH2}">Progress</h2>
@@ -697,6 +702,7 @@ function _inspWire(host) {
   host.querySelector('#insp-word-gaps')?.addEventListener('click', () => inspWordReport('gaps'));
   const file = host.querySelector('#insp-import');
   host.querySelector('#insp-import-btn')?.addEventListener('click', () => file.click());
+  host.querySelector('#insp-empty-import')?.addEventListener('click', () => file.click());
   file?.addEventListener('change', async () => {
     const f = file.files && file.files[0];
     if (!f) return;
