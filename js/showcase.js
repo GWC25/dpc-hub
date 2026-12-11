@@ -1,4 +1,5 @@
-// DPC Hub · js/showcase.js · v1.5 · 07/12/26 · Heads report flags Heads to check
+// DPC Hub · js/showcase.js · v1.6 · 11/12/26 · Home section tabs (Home | Inspection evidence) kept after each redraw
+// v1.5 · 07/12/26 · Heads report flags Heads to check
 // v1.4 · 07/12/26 · Area Action Plans by Head: Heads who have completed a plan, and the areas their plans cover, each opening a report
 // v1.3 · 30/11/26 · Resources created counts the same list as its report (logged resources plus DPC-created Library entries); the report filters by Library category and by where a resource went; scPeriod('week')
 // v1.2 · 30/11/26 · every number opens a report of what is behind it (training, coaching, learning walks, resources with why and where they went, areas reached); confidence bars open the people behind them; chain of change redrawn as a flow; learner digital skills explained and clickable
@@ -276,6 +277,7 @@ function _scRenderMyWork() {
   if (banner && banner.parentNode === main) banner.after(bar); else main.prepend(bar);
   _scWireToggle(bar);
   bar.querySelector('#sc-mw-review')?.addEventListener('click', () => { _scSetView('showcase'); _scEditLines = true; _scRender(); document.getElementById('sc-edit-lines')?.focus(); });
+  _scKeepTabs();
 }
 
 const _scCard = 'background:var(--color-white);border:1px solid var(--color-border);border-radius:12px;padding:20px;box-sizing:border-box;min-width:0;';
@@ -565,6 +567,10 @@ function _scRender() {
   }));
   document.getElementById('sc-pack').addEventListener('click', () => _scDownloadPack(p, nums, conf, work, fw, focuses, lines));
   document.getElementById('sc-fw-dl')?.addEventListener('click', () => _scDownloadFramework(p, fw));
+  _scKeepTabs();
+}
+function _scKeepTabs() {
+  if (typeof _renderSectionTabs === 'function' && typeof _currentModule !== 'undefined' && _currentModule === 'home') _renderSectionTabs('home');
 }
 
 // ── Downloads ────────────────────────────────────────────────

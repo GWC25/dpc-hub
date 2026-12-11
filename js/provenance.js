@@ -1,4 +1,5 @@
-// DPC Hub · js/provenance.js · v1.2 · 09/11/26 · DA&I responses domain
+// DPC Hub · js/provenance.js · v1.3 · 11/12/26 · inspection evidence domain
+// v1.2 · 09/11/26 · DA&I responses domain
 // v1.1 · 09/09/26 · Job A1 fix — a restored snapshot no longer overwrites load-time provenance
 // Records where every data domain was actually loaded from, and makes that
 // visible. Solves the failure this was built for: when the OneDrive folder
@@ -32,6 +33,7 @@
     'data-departments.json':      { key: 'departments',     label: 'Departments',        required: false },
     'data-ai-runs.json':          { key: 'aiRuns',          label: 'AI runs',            required: false },
     'data-dai.json':              { key: 'dai',             label: 'DA&I responses',     required: false },
+    'data-inspection.json':       { key: 'inspection',      label: 'Inspection evidence', required: false },
   });
 
   // ── Source vocabulary ───────────────────────────────────────
@@ -68,6 +70,8 @@ let _records    = {};     // key → { key, label, required, source, filename, f
     if (!data) return 0;
     if (Array.isArray(data)) return data.length;
     if (typeof data !== 'object') return 0;
+    // Inspection evidence keeps answers keyed by question id (11/12/26).
+    if (data.answers && typeof data.answers === 'object' && !Array.isArray(data.answers)) return Object.keys(data.answers).length;
     let best = 0;
     for (const v of Object.values(data)) {
       if (Array.isArray(v) && v.length > best) best = v.length;

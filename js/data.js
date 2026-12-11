@@ -1,4 +1,5 @@
-// DPC Hub · js/data.js · v2.3 · 24/11/26 · reconnect opens the chooser straight away; a file Edge cannot read is never overwritten
+// DPC Hub · js/data.js · v2.4 · 11/12/26 · inspection evidence store (data-inspection.json)
+// v2.3 · 24/11/26 · reconnect opens the chooser straight away; a file Edge cannot read is never overwritten
 // v2.2 · 23/11/26 · remembered folder checked before use; load errors no longer leave a blank Hub
 // v2.1 · 19/11/26 · OneDrive reconnect: second click opens the chooser, gone folders forgotten, Settings reload
 // v2.0 · 09/11/26 · DA&I store (data-dai.json), bulk staff save
@@ -266,6 +267,8 @@ window.DPC_DATA = {
   // Digital Accessibility and Inclusion: Registration (before the day) and
   // "How's it going" (after) responses, matched to staff profiles (dai.js).
   dai:           { responses: [], areaMap: {}, scaleMap: {} },
+  // Answers to the VP's Digital Toolkit Evidence questions (inspection.js).
+  inspection:    { answers: {} },
   // Cross-college activities (Session 66): Quick Capture entries that
   // belong to a focus, a Digital Lead or a Health Check review rather
   // than to one curriculum area. Area-bound activities stay in
@@ -561,7 +564,7 @@ async function loadOptionalFiles() {
       // Capture, so "missing" is the normal starting state rather than a
       // data-integrity problem. Mark it dirty so the next auto-save
       // writes it, and do not raise a banner for it.
-      if (filename === 'data-activities.json' || filename === 'data-caseloads.json' || filename === 'data-milestones.json' || filename === 'data-confidence.json' || filename === 'data-dai.json') { _dirty.add(filename); continue; }
+      if (filename === 'data-activities.json' || filename === 'data-caseloads.json' || filename === 'data-milestones.json' || filename === 'data-confidence.json' || filename === 'data-dai.json' || filename === 'data-inspection.json') { _dirty.add(filename); continue; }
       _pendingBanners.push({
         type:      'amber',
         message:   `${filename} not found — this module will start empty. Any figure drawn from it will read zero.`,
@@ -3010,6 +3013,7 @@ function _assignToStore(filename, data) {
     'data-milestones.json':   'milestones',
     'data-confidence.json':   'confidence',
     'data-dai.json':          'dai',
+    'data-inspection.json':   'inspection',
   };
   const key = keyMap[filename];
   if (key && data) window.DPC_DATA[key] = data;
@@ -3038,6 +3042,7 @@ function _getDataForFile(filename) {
     'data-milestones.json':   window.DPC_DATA.milestones,
     'data-confidence.json':   window.DPC_DATA.confidence,
     'data-dai.json':          window.DPC_DATA.dai,
+    'data-inspection.json':   window.DPC_DATA.inspection,
     [DPC_CONFIG.MANIFEST_FILENAME]: window.DPC_DATA.manifest,
   };
   return keyMap[filename] || null;

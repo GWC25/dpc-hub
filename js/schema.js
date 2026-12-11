@@ -1,4 +1,5 @@
-// DPC Hub · js/schema.js · v1.1 · 09/11/26 · DA&I default store, training touch type
+// DPC Hub · js/schema.js · v1.2 · 11/12/26 · inspection evidence default store
+// v1.1 · 09/11/26 · DA&I default store, training touch type
 // v1.0 · July 2026
 // All schema constants. Imports nothing. Exports constants only.
 // Every other file that needs these values imports from here.
@@ -524,6 +525,7 @@ const DEFAULT_DATA = Object.freeze({
   'data-milestones.json':   { snapshots: [] },
   'data-confidence.json':   { responses: [] },
   'data-dai.json':          { responses: [], areaMap: {}, scaleMap: {}, plans: [], planStatus: {}, evidence: [], targetStatus: {}, actionStatus: {}, aliases: {}, expected: [] },
+  'data-inspection.json':   { answers: {} },
 });
 
 // ── Helper: get LRA theme by ID ───────────────────────────────

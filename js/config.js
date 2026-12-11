@@ -1,4 +1,5 @@
-// DPC Hub · js/config.js · v1.2 · 09/11/26 · data-dai.json added to optional files
+// DPC Hub · js/config.js · v1.3 · 11/12/26 · data-inspection.json added to optional files
+// v1.2 · 09/11/26 · data-dai.json added to optional files
 // v1.1 · 09/11/26 · Hub Lite archived: Supabase settings removed (kept on branch archive/hub-lite)
 // v1.0 · July 2026
 // Configuration constants.
@@ -42,6 +43,7 @@ const DPC_CONFIG = Object.freeze({
     'data-milestones.json',
     'data-confidence.json',
     'data-dai.json',
+    'data-inspection.json',
   ],
   // ── Hub version ───────────────────────────────────────────
   HUB_VERSION: '1.0.0',
