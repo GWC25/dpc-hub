@@ -1,5 +1,6 @@
 /* ================================================================
    inspection.js · DPC Hub · v1.1 · 11/12/26 · Hub evidence found, tagged and linked to each question; evidence pack for Claude
+   v1.2 · 11/12/26 · evidence pack swaps known staff names for initials and reports how many
    v1.0.1 · 11/12/26 · field hint reworded (data check)
    Inspection evidence: answers to the Vice Principal's Digital Toolkit
    Evidence document (CTT, L&G, Inclusion, Achievement, P&D and the
@@ -214,7 +215,34 @@ function inspLinkAll() {
 }
 
 // ── Evidence pack for Claude ──────────────────────────────────
+// v1.2: older records were logged with first names. Before anything goes
+// in the pack, every name the Hub knows (staff profiles and Digital
+// Leads, full name and first name) is swapped for initials. Names the
+// Hub has never seen cannot be caught, so the pack says how many swaps
+// it made and asks for a read-through.
+function _inspNameSwaps() {
+  const D = window.DPC_DATA || {};
+  const people = (((D.staff || {}).staff) || []).concat(((D.digitalLeads || {}).digitalLeads) || []);
+  const map = new Map();
+  people.forEach(pp => {
+    const full = String(pp.name || '').trim();
+    if (!full || full.length < 3 || !/\s/.test(full)) return;
+    const ini = full.split(/\s+/).map(w => w[0].toUpperCase()).join('');
+    map.set(full, ini);
+    const first = full.split(/\s+/)[0];
+    if (first.length >= 3 && !map.has(first)) map.set(first, ini);
+  });
+  return [...map.entries()].sort((a, b) => b[0].length - a[0].length)
+    .map(([n, ini]) => ({ rx: new RegExp('(^|[^A-Za-z])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'g'), ini }));
+}
+function inspScrub(text, swaps, tally) {
+  let t = String(text || '');
+  swaps.forEach(sw => { t = t.replace(sw.rx, (m, pre) => { tally.n++; return pre + sw.ini; }); });
+  return t;
+}
 function inspEvidencePack() {
+  const swaps = _inspNameSwaps(), tally = { n: 0 };
+  const sc = t => inspScrub(t, swaps, tally);
   const pack = { format: 'dpc-inspection-evidence-pack v1', createdAt: _iToday(),
     note: 'From the DPC Hub. Area codes, dates and record summaries as logged (initials only). No emails, staff list or learner data.',
     poolSize: inspPool().length, questions: {} };
@@ -223,8 +251,10 @@ function inspEvidencePack() {
     pack.questions[x.q.id] = { ref: x.ref, area: x.sec.title, question: _inspQTitle(x), status: a.status, answer: a.answer,
       strengths: a.strengths, weaknesses: a.weaknesses, actions: a.actions, evidence: a.evidence.map(e => ({ title: e.title, where: e.where })),
       hubRecords: inspLinked(x.q.id).map(l => ({ kind: INSP_KIND_LABEL[l.item.kind], type: l.item.type, date: l.item.date, area: l.item.area,
-        title: _iCut(l.item.title, 200), summary: _iCut(l.item.text, 600), whyLinked: l.why })) };
+        title: sc(_iCut(l.item.title, 200)), summary: sc(_iCut(l.item.text, 600)), whyLinked: l.why })) };
   });
+  pack.namesSwapped = tally.n;
+  pack.namesChecked = swaps.length;
   return pack;
 }
 
@@ -510,9 +540,10 @@ function _inspWire(host) {
     document.getElementById('insp-linkall')?.focus();
   });
   host.querySelector('#insp-pack')?.addEventListener('click', () => {
-    const bytes = new TextEncoder().encode(JSON.stringify(inspEvidencePack(), null, 1));
+    const pack = inspEvidencePack();
+    const bytes = new TextEncoder().encode(JSON.stringify(pack, null, 1));
     downloadBytes(bytes, safeFilename('Inspection evidence pack ' + _iToday(), 'json'), 'application/json');
-    UI.showToast('success', 'Evidence pack downloaded. It stays on your computer unless you choose to attach it in a Claude chat.');
+    UI.showToast('success', `Evidence pack downloaded: ${pack.namesSwapped} name${pack.namesSwapped === 1 ? '' : 's'} swapped for initials, using the ${pack.namesChecked} names the Hub knows. Read it through for any others before you share it.`);
   });
   const relink = (b, fn, msg) => b.addEventListener('click', () => {
     const q = b.dataset.q; fn(); _inspRender();
