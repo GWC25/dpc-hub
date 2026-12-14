@@ -1,5 +1,6 @@
 /* ================================================================
    inspection.js · DPC Hub · v1.1 · 11/12/26 · Hub evidence found, tagged and linked to each question; evidence pack for Claude
+   v1.5 · 14/12/26 · health check total gives records, staff, areas and rounds separately
    v1.4 · 11/12/26 · drafts arrive through the encrypted Claude inbox (inbox/inspection/, same passphrase as From Claude); evidence pack kept up to date in OneDrive Claude/ for the desktop app
    v1.3.1 · 11/12/26 · clearer empty state with its own import button
    v1.3 · 11/12/26 · how it works strip; drafts picked up from the OneDrive "Inspection evidence" folder; Century digital skills baseline (totals only); fuller Word report
@@ -175,8 +176,15 @@ function inspPool() {
     area: pl.areaCode || '', title: `Head of Area action plan, ${pl.areaCode || 'area not matched'}`, text: j(pl.strengths, pl.gaps, pl.takingNext, pl.qip, pl.support) }));
   const hc = ((D.healthChecks || {}).reviews) || [];
   if (hc.length) {
+    // v1.5: records, people, areas and rounds are different numbers. One
+    // person reviewed in two rounds, or across several areas they lead,
+    // gives several records, so say all four.
     const areas = new Set(hc.map(r => r.areaCode).filter(Boolean));
-    out.push({ key: 'agg:hc', kind: 'agg-hc', type: '', date: '', area: '', title: `Digital health checks: ${hc.length} records across ${areas.size} areas`, text: 'health check baseline rounds rag accessibility' });
+    const people = new Set(hc.map(r => r.staffId).filter(Boolean));
+    const rounds = new Set(hc.map(r => r.cycleId).filter(Boolean));
+    out.push({ key: 'agg:hc', kind: 'agg-hc', type: '', date: '', area: '',
+      title: `Digital health checks: ${hc.length} records${people.size ? `, ${people.size} staff` : ''}, ${areas.size} areas${rounds.size ? `, ${rounds.size} round${rounds.size === 1 ? '' : 's'}` : ''}`,
+      text: 'health check baseline rounds rag accessibility' });
   }
   const dr = ((D.dai || {}).responses) || [];
   if (dr.length) {
