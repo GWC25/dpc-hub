@@ -1,5 +1,6 @@
 /* ================================================================
-   century.js · DPC Hub · v1.0 · 11/12/26
+   century.js · DPC Hub · v1.1 · 15/12/26 · headline uses the official college completion figure (QSR) when entered; levels can be counted for the official cohort from a list of student numbers held in memory only
+   v1.0 · 11/12/26
    Home > Century: learners' digital skills from the Digital Learning
    Team's Century "Digital Skills Smart Initial Assessment".
 
@@ -62,6 +63,11 @@ function _cenRender() {
   }
 
   const n = k => (c.sub && c.sub[k]) || 0;
+  const hl = inspCenturyHeadline(c), o = c.official || {};
+  const fmt = v => Number(v || 0).toLocaleString('en-GB');
+  const basis = c.scope
+    ? `Levels count only learners in the official scope: ${fmt(c.scope.matched)} of the ${fmt(c.scope.listed)} student numbers on ${esc(c.scope.fileName || 'the scope list')} were found in Century; ${fmt(c.scope.outside)} Century rows outside the scope were left out.`
+    : `Levels are counted from every learner with a Century result (${fmt(c.completed)}). The official count may cover a slightly different group, so levels will be close to, not exactly, the official cohort. To match it exactly, add the scope list below.`;
   const below = c.belowL1, atL1 = c.completed - c.belowL1;
   const e3h = n('E3 Higher');
   const tile = (big, label, note) => `<div style="flex:1 1 180px;${card}margin:0;"><p style="margin:0;font-size:32px;font-weight:700;color:var(--color-navy);">${big}</p><p style="margin:4px 0 0;font-weight:700;color:var(--color-navy);">${label}</p>${note ? `<p style="margin:4px 0 0;font-size:var(--text-sm);color:var(--color-slate);">${note}</p>` : ''}</div>`;
@@ -72,7 +78,7 @@ function _cenRender() {
     <section aria-labelledby="cen-head-h" style="margin-bottom:16px;">
       <h2 id="cen-head-h" class="sr-only">Headline figures</h2>
       <div style="display:flex;gap:12px;flex-wrap:wrap;">
-        ${tile(c.completed.toLocaleString('en-GB'), 'learners completed', `of ${c.total.toLocaleString('en-GB')} set it (${pct(c.completed, c.total)}). ${c.notStarted.toLocaleString('en-GB')} not started, ${c.inProgress} in progress.`)}
+        ${tile(hl.pct, 'completed the Digital IA', `${fmt(hl.completed)} of ${fmt(hl.total)} learners (${esc(hl.note)}).${hl.published ? ` The source shows ${hl.published}%, which does not match ${fmt(hl.completed)} of ${fmt(hl.total)}: it may be an average of area percentages.` : ''}${hl.official ? '' : ` ${fmt(c.notStarted)} not started, ${c.inProgress} in progress.`}`)}
         ${tile(pct(below, c.completed), 'below Level 1', `${below.toLocaleString('en-GB')} learners at Entry 3 or below`)}
         ${tile(pct(atL1, c.completed), 'at Level 1', `${atL1.toLocaleString('en-GB')} learners`)}
         ${tile(pct(e3h, c.completed), 'close to Level 1', `${e3h.toLocaleString('en-GB')} learners at Entry 3 Higher`)}
@@ -81,6 +87,7 @@ function _cenRender() {
 
     <section style="${card}" aria-labelledby="cen-lv-h">
       <h2 id="cen-lv-h" style="${h2}">Starting levels</h2>
+      <p style="${sub}"><strong>${basis}</strong></p>
       <p style="${sub}">Learners who completed the assessment, by suggested level and sub-level. The assessment does not go above Level 1, so "above Level 1" cannot be shown; Level 1 Higher is its top result.</p>
       <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:var(--text-sm);">
         <caption class="sr-only">Learners by starting level</caption>
@@ -113,6 +120,29 @@ function _cenRender() {
         <tbody>${months.map(m => `<tr><th scope="row" style="${td}text-align:left;">${esc(new Date(m + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }))}</th><td style="${td}">${c.byMonth[m]}</td></tr>`).join('')}</tbody>
       </table></div></section>` : ''}
 
+    <section style="${card}" aria-labelledby="cen-off-h">
+      <h2 id="cen-off-h" style="${h2}">Official figures and scope</h2>
+      <p style="${sub}">Use the college's official completion figure (for example from the QSR) for the headline. Shares at each level are worked out from learners with a result, so they do not change with the number in scope.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;max-width:820px;">
+        <div class="form-group"><label class="form-label" for="cen-off-scope">Learners in scope</label><input id="cen-off-scope" class="form-input" type="number" min="0" inputmode="numeric" value="${o.inScope || ''}"></div>
+        <div class="form-group"><label class="form-label" for="cen-off-done">Completed</label><input id="cen-off-done" class="form-input" type="number" min="0" inputmode="numeric" value="${o.completed != null ? o.completed : ''}"></div>
+        <div class="form-group"><label class="form-label" for="cen-off-date">Figure as of</label><input id="cen-off-date" class="form-input" type="date" value="${esc(o.asOf || '')}"></div>
+        <div class="form-group"><label class="form-label form-label--optional" for="cen-off-pub">Percentage as published</label><input id="cen-off-pub" class="form-input" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="${o.published != null ? o.published : ''}"></div>
+        <div class="form-group"><label class="form-label" for="cen-off-src">Source</label><input id="cen-off-src" class="form-input" type="text" value="${esc(o.source || 'QSR')}"></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn--primary btn--sm" id="cen-off-save">Save official figure</button>
+        ${hl.official ? '<button type="button" class="btn btn--ghost btn--sm" id="cen-off-clear">Use the Century count instead</button>' : ''}
+      </div>
+      <h3 style="margin:18px 0 6px;font-size:var(--text-lg);color:var(--color-navy);">Count levels for the official cohort only</h3>
+      <p style="${sub}">Choose a spreadsheet with one column of student numbers for the learners in scope, then import the Century markbook again. The list is used in this browser only and is not saved. Only totals are kept.${c.noNumber ? ` ${fmt(c.noNumber)} Century rows have no student number and cannot be matched.` : ''}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn btn--secondary btn--sm" id="cen-scope-btn">Choose scope list</button>
+        <input type="file" id="cen-scope-file" accept=".xlsx,.csv" hidden>
+        <span id="cen-scope-msg" role="status" aria-live="polite" style="font-size:var(--text-sm);color:var(--color-slate);">${inspCenturyScopeSize() ? `${fmt(inspCenturyScopeSize())} student numbers loaded. Now import the markbook.` : ''}</span>
+      </div>
+    </section>
+
     <section style="${card}border-left:6px solid var(--color-amber);" aria-labelledby="cen-gap-h">
       <h2 id="cen-gap-h" style="${h2}">What this data cannot show yet</h2>
       <ul style="margin:0;padding-left:20px;font-size:var(--text-sm);color:var(--color-slate);line-height:1.6;">
@@ -125,6 +155,22 @@ function _cenRender() {
 }
 
 function _cenWire(host) {
+  const num = id => { const v = (host.querySelector('#' + id) || {}).value; return v === '' || v == null ? 0 : Number(v); };
+  host.querySelector('#cen-off-save')?.addEventListener('click', () => {
+    try {
+      inspSetCenturyOfficial(num('cen-off-scope'), num('cen-off-done'), host.querySelector('#cen-off-date').value, host.querySelector('#cen-off-src').value.trim(), num('cen-off-pub'));
+      _cenRender(); UI.showToast('success', 'Official figure saved.'); document.getElementById('cen-off-h')?.focus();
+    } catch (err) { UI.showToast('error', 'Not saved: ' + err.message); }
+  });
+  host.querySelector('#cen-off-clear')?.addEventListener('click', () => { inspSetCenturyOfficial(0); _cenRender(); UI.showToast('success', 'Headline now uses the Century count.'); });
+  const sf = host.querySelector('#cen-scope-file');
+  host.querySelector('#cen-scope-btn')?.addEventListener('click', () => sf.click());
+  sf?.addEventListener('change', async () => {
+    const file = sf.files && sf.files[0]; if (!file) return;
+    try { const k = await inspLoadCenturyScope(file); const m = host.querySelector('#cen-scope-msg'); if (m) m.textContent = `${k.toLocaleString('en-GB')} student numbers loaded. Now import the markbook.`; host.querySelector('#cen-import-btn')?.focus(); }
+    catch (err) { UI.showToast('error', 'Could not read that list: ' + err.message); }
+    sf.value = '';
+  });
   const f = host.querySelector('#cen-file');
   host.querySelector('#cen-import-btn')?.addEventListener('click', () => f.click());
   f?.addEventListener('change', async () => {
@@ -133,7 +179,7 @@ function _cenWire(host) {
       const c = await inspImportCentury(file);
       _cenRender();
       const m = document.getElementById('cen-msg');
-      if (m) m.textContent = `Imported: ${c.completed} of ${c.total} learners completed. Totals only were kept.`;
+      if (m) m.textContent = c.scope ? `Imported for the official scope: ${c.completed} learners with a result (${c.scope.outside} outside the scope left out). Totals only were kept.` : `Imported: ${c.completed} of ${c.total} learners completed. Totals only were kept.`;
       document.getElementById('cen-import-btn')?.focus();
     } catch (err) { UI.showToast('error', 'Could not read that markbook: ' + (typeof _iEsc === 'function' ? _iEsc(err.message) : err.message)); }
     f.value = '';

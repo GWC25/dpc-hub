@@ -1,5 +1,6 @@
 /* ================================================================
-   inspection.js · DPC Hub · v1.1 · 11/12/26 · Hub evidence found, tagged and linked to each question; evidence pack for Claude
+   inspection.js · DPC Hub · v1.6 · 15/12/26 · Century: official college completion figure (QSR) used for the headline; optional scope list (student numbers, held in memory only) so levels are counted for the official cohort
+   v1.1 · 11/12/26 · Hub evidence found, tagged and linked to each question; evidence pack for Claude
    v1.5 · 14/12/26 · health check total gives records, staff, areas and rounds separately
    v1.4 · 11/12/26 · drafts arrive through the encrypted Claude inbox (inbox/inspection/, same passphrase as From Claude); evidence pack kept up to date in OneDrive Claude/ for the desktop app
    v1.3.1 · 11/12/26 · clearer empty state with its own import button
@@ -194,7 +195,7 @@ function inspPool() {
   const ce = inspStore().century;
   if (ce && ce.completed) {
     out.push({ key: 'agg:century', kind: 'agg-century', type: '', date: ce.importedAt || '', area: 'Cross-college',
-      title: `Century digital skills initial assessment: ${ce.completed} of ${ce.total} learners completed; ${_iPct(ce.belowL1, ce.completed)} below Level 1`,
+      title: (h => `Century digital skills initial assessment: ${h.completed} of ${h.total} learners completed (${h.pct}${h.official ? ', official figure' : ''}); ${_iPct(ce.belowL1, ce.completed)} of those with a result below Level 1`)(inspCenturyHeadline(ce)),
       text: 'learner digital skills baseline initial assessment starting points century essential digital skills' });
   }
   _insp.pool = out;
@@ -204,10 +205,10 @@ function _iPct(n, d) { return d ? Math.round(100 * n / d) + '%' : '0%'; }
 
 // ── Century digital skills baseline (v1.3) ─────────────────────
 // Reads the markbook in the browser and keeps totals only.
-function inspCenturyFromRows(rows) {
+function inspCenturyFromRows(rows, scope) {
   const head = (rows[0] || []).map(h => String(h || '').trim().toLowerCase());
   const col = name => head.indexOf(name);
-  const cProg = col('progress'), cLvl = col('suggested level'), cSub = col('sub-level'), cDob = col('date of birth'), cDate = col('completion date'), cName = col('assessment name');
+  const cProg = col('progress'), cLvl = col('suggested level'), cSub = col('sub-level'), cDob = col('date of birth'), cDate = col('completion date'), cName = col('assessment name'), cSn = head.findIndex(h => /student number|upn|learner ref/.test(h));
   if (cProg < 0 || cLvl < 0) throw new Error('this does not look like a Century assessment markbook (no Progress or Suggested Level column)');
   const toDate = v => {
     if (v == null || v === '') return null;
@@ -221,9 +222,16 @@ function inspCenturyFromRows(rows) {
     let a = ref.getFullYear() - d.getFullYear(); if (ref < new Date(ref.getFullYear(), d.getMonth(), d.getDate())) a--;
     return a <= 18 ? '16 to 18' : a <= 23 ? '19 to 23' : '24 and over';
   };
-  const c = { total: 0, completed: 0, inProgress: 0, notStarted: 0, levels: {}, sub: {}, byAge: {}, byMonth: {}, assessment: '' };
+  const c = { total: 0, completed: 0, inProgress: 0, notStarted: 0, levels: {}, sub: {}, byAge: {}, byMonth: {}, assessment: '', noNumber: 0 };
+  const useScope = scope && scope.size && cSn >= 0;
+  if (useScope) c.scope = { listed: scope.size, outside: 0 };
+  const seen = new Set();
   rows.slice(1).forEach(r => {
     if (!r || r.every(v => v == null || v === '')) return;
+    const sn = cSn >= 0 ? _iSn(r[cSn]) : '';
+    if (!sn) c.noNumber++;
+    if (useScope && !scope.has(sn)) { c.scope.outside++; return; }
+    if (useScope) seen.add(sn);
     c.total++;
     if (!c.assessment && cName >= 0) c.assessment = String(r[cName] || '');
     const prog = String(r[cProg] || '').trim();
@@ -239,14 +247,59 @@ function inspCenturyFromRows(rows) {
     } else if (prog) c.inProgress++; else c.notStarted++;
   });
   c.belowL1 = Object.entries(c.levels).filter(([k]) => !/^L[1-9]/i.test(k)).reduce((n, [, v]) => n + v, 0);
+  if (useScope) c.scope.matched = seen.size;
   return c;
+}
+// Student numbers compared as digits only, so 4212345678 and "4212345678 " match.
+function _iSn(v) { return v == null ? '' : String(v).replace(/\.0+$/, '').replace(/\D/g, ''); }
+
+// Scope list: student numbers in the official IA scope (for example from the QSR
+// workbook or EBS). Held in memory for this session only, never saved.
+let _inspCenScope = null;
+async function inspLoadCenturyScope(file) {
+  if (typeof XLSX === 'undefined') throw new Error('the spreadsheet reader has not loaded');
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null, blankrows: false });
+  const head = (rows[0] || []).map(h => String(h || '').trim().toLowerCase());
+  let ci = head.findIndex(h => /student number|student no|upn|learner ref|student id/.test(h));
+  let start = 1;
+  if (ci < 0) { ci = 0; start = _iSn(rows[0] && rows[0][0]).length >= 6 ? 0 : 1; }
+  const set = new Set();
+  rows.slice(start).forEach(r => { const sn = _iSn(r && r[ci]); if (sn.length >= 6) set.add(sn); });
+  if (!set.size) throw new Error('no student numbers found. Put them in a column headed "Student number"');
+  _inspCenScope = { set, fileName: file.name };
+  return set.size;
+}
+function inspCenturyScopeSize() { return _inspCenScope ? _inspCenScope.set.size : 0; }
+
+// Headline completion: the official college figure when one has been entered,
+// otherwise the Century markbook's own count.
+function inspCenturyHeadline(c) {
+  c = c || inspStore().century;
+  if (!c) return null;
+  const o = c.official;
+  if (o && o.inScope) return { completed: o.completed, total: o.inScope, pct: (100 * o.completed / o.inScope).toFixed(1) + '%', official: true,
+    note: `official college figure${o.source ? ', ' + o.source : ''}${o.asOf ? ', ' + _iDate(o.asOf) : ''}`,
+    published: o.published != null && Math.abs(o.published - 100 * o.completed / o.inScope) >= 0.1 ? o.published : null };
+  return { completed: c.completed, total: c.total, pct: _iPct(c.completed, c.total), official: false, note: 'Century markbook count' };
+}
+function inspSetCenturyOfficial(inScope, completed, asOf, source, published) {
+  const c = inspStore().century;
+  if (!c) throw new Error('import the Century markbook first');
+  if (!inScope) { delete c.official; _inspMarkDirty(); return; }
+  if (!(completed >= 0) || completed > inScope) throw new Error('completed must be between 0 and the number in scope');
+  c.official = { inScope: Math.round(inScope), completed: Math.round(completed), asOf: asOf || _iToday(), source: source || 'QSR' };
+  if (published > 0) c.official.published = Number(published);
+  _inspMarkDirty();
 }
 async function inspImportCentury(file) {
   if (typeof XLSX === 'undefined') throw new Error('the spreadsheet reader has not loaded');
   const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null, blankrows: false });
-  const c = inspCenturyFromRows(rows);
-  inspStore().century = Object.assign(c, { importedAt: _iToday(), fileName: file.name, source: 'Digital Learning Team, Century' });
+  const c = inspCenturyFromRows(rows, _inspCenScope && _inspCenScope.set);
+  if (c.scope) c.scope.fileName = _inspCenScope.fileName;
+  const prev = inspStore().century;
+  inspStore().century = Object.assign(c, { importedAt: _iToday(), fileName: file.name, source: 'Digital Learning Team, Century' }, prev && prev.official ? { official: prev.official } : {});
   _inspMarkDirty();
   return c;
 }
@@ -260,7 +313,7 @@ function _inspCenturyHTML() {
   const lvKeys = lv.map(x => x[0]);
   return `<section style="${_iCard}" aria-labelledby="insp-cen-h"><h2 id="insp-cen-h" style="${_iH2}">Learner digital skills baseline (Century)</h2>
     <p style="${_iSub}">${_iEsc(c.assessment || 'Digital skills initial assessment')}, from the ${_iEsc(c.source)}. Imported ${_iEsc(_iDate(c.importedAt))}. Totals only.</p>
-    <p style="font-size:var(--text-base);color:var(--color-slate);margin:0 0 12px;"><strong>${c.completed}</strong> of ${c.total} learners completed (${_iPct(c.completed, c.total)}); ${c.inProgress} in progress; ${c.notStarted} not started. <strong>${_iPct(c.belowL1, c.completed)}</strong> of those who completed were placed below Level 1.</p>
+    ${(h => `<p style="font-size:var(--text-base);color:var(--color-slate);margin:0 0 12px;"><strong>${h.completed.toLocaleString('en-GB')}</strong> of ${h.total.toLocaleString('en-GB')} learners completed (${h.pct}, ${_iEsc(h.note)}). <strong>${_iPct(c.belowL1, c.completed)}</strong> of the ${c.completed.toLocaleString('en-GB')} learners with a Century result were placed below Level 1${c.scope ? ' (official scope only)' : ''}.</p>`)(inspCenturyHeadline(c))}
     <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:var(--text-sm);">
       <caption style="text-align:left;font-weight:700;color:var(--color-navy);padding-bottom:6px;">Suggested level by age band (learners who completed)</caption>
       <thead><tr><th scope="col" style="${_iTh}">Age band</th>${lvKeys.map(k => `<th scope="col" style="${_iTh}">${_iEsc(k)}</th>`).join('')}<th scope="col" style="${_iTh}">Below Level 1</th></tr></thead>
@@ -892,7 +945,8 @@ function inspReportDoc(kind) {
   const ce = inspStore().century;
   if (ce && ce.completed) {
     b.push({ type: 'heading', level: 2, text: 'Learner digital skills baseline' });
-    b.push({ type: 'para', text: `${ce.assessment || 'Digital skills initial assessment'} (${ce.source}). ${ce.completed} of ${ce.total} learners completed it (${_iPct(ce.completed, ce.total)}). ${_iPct(ce.belowL1, ce.completed)} of those who completed were placed below Level 1.` });
+    const ch = inspCenturyHeadline(ce);
+    b.push({ type: 'para', text: `${ce.assessment || 'Digital skills initial assessment'} (${ce.source}). ${ch.completed.toLocaleString('en-GB')} of ${ch.total.toLocaleString('en-GB')} learners completed it (${ch.pct}, ${ch.note}). ${_iPct(ce.belowL1, ce.completed)} of the ${ce.completed.toLocaleString('en-GB')} learners with a Century result were placed below Level 1${ce.scope ? ', counting only learners in the official scope' : ''}.` });
     const lvKeys = Object.keys(ce.levels);
     b.push({ type: 'table', caption: 'Suggested level by age band (learners who completed)', head: ['Age band'].concat(lvKeys, ['Below Level 1']),
       rows: Object.keys(ce.byAge).sort().map(a => { const r = ce.byAge[a], tot = Object.values(r).reduce((x, y) => x + y, 0), bl = Object.entries(r).filter(([k]) => !/^L[1-9]/i.test(k)).reduce((n, [, v]) => n + v, 0);
@@ -939,4 +993,4 @@ async function inspWordReport(kind) {
   downloadBytes(bytes, name, MIME_DOCX);
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { inspImportDraft, inspReportDoc, inspCounts, inspAnswer, inspPool, inspScore, inspLinkAll, inspEvidencePack, _insp };
+if (typeof module !== 'undefined' && module.exports) module.exports = { inspCenturyFromRows, inspCenturyHeadline, inspSetCenturyOfficial, _iSn, inspImportDraft, inspReportDoc, inspCounts, inspAnswer, inspPool, inspScore, inspLinkAll, inspEvidencePack, _insp };
