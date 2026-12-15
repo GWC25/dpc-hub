@@ -1,4 +1,5 @@
-// DPC Hub · js/dai-plans-export.js · v1.0 · 15/12/26 · Area Action Plans for Claude and for sharing: impact and follow-up fields, one cleaned copy covering every Head (Claude/plans-for-claude.json, refreshed after each save, or downloaded), and an all-Heads Word report
+// DPC Hub · js/dai-plans-export.js · v1.1 · 15/12/26 · a Head with plans for different areas keeps each one (otherPlans), with its own progress and loops; baseline only when an earlier plan names the same area
+// v1.0 · 15/12/26 · Area Action Plans for Claude and for sharing: impact and follow-up fields, one cleaned copy covering every Head (Claude/plans-for-claude.json, refreshed after each save, or downloaded), and an all-Heads Word report
 //
 // Why: Claude helps plan follow-ups after DA&I and Inclusive practice
 // training, close loops and capture impact. Claude is not a college data
@@ -227,14 +228,21 @@ function daiPlansPack() {
 
   const heads = hs.heads.map((h, i) => {
     const plans = h.plans.slice().sort((a, b) => String(b.dateCompleted || b.when || '').localeCompare(String(a.dateCompleted || a.when || '')));
+    // Newest plan for each set of areas is current; an older plan naming
+    // an area already covered is an earlier version (the baseline).
+    const current = [], seen = new Set();
+    plans.forEach(p => { const a = daiPlanAreas(p); if (!a.length ? !current.length : a.some(c => !seen.has(c))) { current.push(p); a.forEach(c => seen.add(c)); } });
+    const lead = current[0];
+    const earlier = lead ? plans.filter(p => !current.includes(p) && daiPlanAreas(p).some(c => daiPlanAreas(lead).includes(c))) : [];
     return {
       head: ids[i],
       codes: h.codes.slice(),
       areas: h.codes.map(c => ({ code: c, name: areaName.get(c) || areaName.get(c.replace(/\d+$/, '')) || '', confidence: confFor(c) || confFor(c.replace(/\d+$/, '')) })),
       hasPlan: h.done,
-      versions: plans.length,
-      plan: plans[0] ? planOut(plans[0], ids[i], true) : null,
-      baseline: plans.length > 1 ? planOut(plans[plans.length - 1], ids[i], false) : null,
+      versions: lead ? 1 + earlier.length : 0,
+      plan: lead ? planOut(lead, ids[i], true) : null,
+      otherPlans: current.slice(1).map(p => planOut(p, ids[i], true)),
+      baseline: earlier.length ? planOut(earlier[earlier.length - 1], ids[i], false) : null,
     };
   });
   const counted = new Set(hs.codes.map(c => c.code));
@@ -349,9 +357,20 @@ function _dpeWord(docx, pk) {
     out.push(H(`${h.head}: ${h.codes.join(', ') || 'no codes'}`));
     const confLines = h.areas.filter(a => a.confidence).map(a => a.confidence.note ? `${a.code}: ${a.confidence.note}.` : `${a.code}: confidence ${a.confidence.before ?? 'n/a'} at registration, ${a.confidence.after ?? 'n/a'} across elements (of 5); weakest element ${a.confidence.weakest || 'not known'}.`);
     if (!h.plan) { out.push(P('No Area Action Plan yet.')); if (confLines.length) out.push(...B(confLines)); return; }
-    const p = h.plan;
-    out.push(P(`Plan completed ${fd(p.dateCompleted) || 'undated'}${p.completedBy ? ` by ${p.completedBy}` : ''}${p.completedByTheHead === 'other' ? ' (not the Head)' : ''}. ${h.versions > 1 ? `${h.versions} versions; the earliest is the baseline.` : 'One version.'}`));
     if (confLines.length) out.push(...B(confLines));
+    [h.plan].concat(h.otherPlans || []).forEach((p, k) => _dpeWordPlan(docx, out, p, k === 0 ? h.versions : 1, (h.otherPlans || []).length ? `Plan for ${p.areasNamed.join(', ') || 'no area'}` : ''));
+  });
+  _dpeWordEnd(docx, out, pk);
+}
+function _dpeWordPlan(docx, out, p, versions, title) {
+  const H2 = t => { const { Paragraph, TextRun, HeadingLevel } = docx; return new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 240, after: 80 }, children: [new TextRun(t)] }); };
+  const P = (t, o) => _repDocPara(docx, t, o);
+  const B = items => _repDocBullets(docx, items);
+  const T = (h, r, w) => _repDocTable(docx, h, r, w);
+  const fd = iso => iso ? (_daiFmtDate(iso) || iso) : '';
+  {
+    if (title) out.push(H2(title));
+    out.push(P(`Plan completed ${fd(p.dateCompleted) || 'undated'}${p.completedBy ? ` by ${p.completedBy}` : ''}${p.completedByTheHead === 'other' ? ' (not the Head)' : ''}. ${versions > 1 ? 'An earlier version is kept as the baseline.' : ''}`));
     if (p.position) out.push(P(`Health Check position: ${p.position}`));
     if (p.takingNext) out.push(P(`Taking next: ${p.takingNext}`));
     if (p.actions.length) {
@@ -373,8 +392,12 @@ function _dpeWord(docx, pk) {
     }
     const notes = [p.blockers && `What is stopping us: ${p.blockers}`, p.support && `Support asked for: ${p.support}`, p.fixed.length && `Resources the team has fixed: ${p.fixed.length}`].filter(Boolean);
     if (notes.length) out.push(...B(notes.map(String)));
-  });
-
+  }
+}
+function _dpeWordEnd(docx, out, pk) {
+  const { Document } = docx;
+  const H = t => _repDocSectionHeading(docx, t);
+  const B = items => _repDocBullets(docx, items);
   out.push(H('About this report'));
   out.push(...B([
     'Plans are grouped by the Head responsible. A plan counts for every area and course code its Head leads.',
