@@ -1,4 +1,5 @@
-// DPC Hub · js/dai-plans.js · v1.6 · 07/12/26 · a code on two Heads counts once (Head with most codes wins); checks for codes on two Heads and for one person counted as two Heads, on the plans tab, the Heads list and the Home report
+// DPC Hub · js/dai-plans.js · v1.7 · 15/12/26 · Impact and follow-up fields on the area tab; Share all plans panel (all-Heads Word report and copy for Claude) on the Area plans tab, both from dai-plans-export.js
+// v1.6 · 07/12/26 · a code on two Heads counts once (Head with most codes wins); checks for codes on two Heads and for one person counted as two Heads, on the plans tab, the Heads list and the Home report
 // v1.5 · 07/12/26 · one Head map for every count and view; a plan counts for the Head of every area it names; area codes written on a plan beat the import match (EEY300 was matched to HBH); joint Heads (A / B) recognised; check table of how each plan was counted
 // v1.4 · 07/12/26 · Heads register (heads of faculty covering several areas or course codes such as CON600); plans grouped by Head; each plan shows who completed it and the Head responsible, both editable, flagged when not the Head
 // v1.3 · 02/12/26 · a plan naming several areas shows on each of them; overview grouped by Head of Area, counting plans, Heads of Area and areas separately; unmatched plans listed
@@ -376,6 +377,7 @@ function daiPlanRenderAreaTab(panel, areaCode) {
       <div>${_dplH(4, 'What is stopping us, and who could unblock it')}${_dplText(p.blockers)}</div>
       <div>${_dplH(4, 'Support that would help')}${_dplText(p.support)}</div>
     </div>
+    ${typeof daiPlanImpactSectionHTML === 'function' ? daiPlanImpactSectionHTML(areaCode, p) : ''}
     ${typeof daiEvidenceSection === 'function' ? daiEvidenceSection(areaCode, p) : ''}
     <p id="dpl-status-msg" role="status" aria-live="polite" style="font-size:var(--text-sm);color:var(--color-teal);min-height:1.5em;margin-top:var(--space-md);"></p>
     ${versions.length > 1 ? `<details style="margin-top:var(--space-md);"><summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--font-bold);color:var(--color-navy);min-height:24px;">Earlier versions (${versions.length - 1})</summary>
@@ -471,6 +473,12 @@ function daiPlansWire(root, rerender) {
     _dplSetStatus(inp.dataset.dplArea, inp.dataset.dplNote, { note: inp.value.trim() });
     const msg = document.getElementById('dpl-status-msg'); if (msg) msg.textContent = 'Note saved.';
   }));
+  root.querySelectorAll('[data-dpl-imp]').forEach(inp => inp.addEventListener('change', () => {
+    if (typeof daiPlanSetImpact !== 'function') return;
+    daiPlanSetImpact(inp.dataset.dplArea, inp.dataset.dplImp, inp.dataset.dplImpField, inp.value);
+    const msg = document.getElementById('dpl-status-msg'); if (msg) msg.textContent = 'Impact field saved.';
+  }));
+  if (typeof daiPlansExportWire === 'function') daiPlansExportWire(root);
 }
 
 // ── College overview (DA&I progress tab) ─────────────────────
@@ -589,6 +597,7 @@ function daiPlansOverviewHTML() {
   const bullet = (title, items, fmt) => items.length ? `${_dplH(3, title)}<ul style="margin:0 0 0 var(--space-lg);font-size:var(--text-sm);">${items.map(fmt).join('')}</ul>` : '';
   const planAreas = p => daiPlanAreas(p).filter(c => live.has(c)).map(c => areaBtn(areas.find(a => a.areaCode === c))).join(', ') || _daiEsc(p.areaRaw || 'No area');
   return kpis
+    + (typeof daiPlansExportPanelHTML === 'function' ? daiPlansExportPanelHTML() : '')
     + _dplHeadDatalist()
     + `<p id="dpl-ov-msg" role="status" aria-live="polite" style="font-size:var(--text-sm);color:var(--color-teal);min-height:1.5em;"></p>`
     + _dplChecksHTML()

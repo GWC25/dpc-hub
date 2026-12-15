@@ -5,6 +5,8 @@
    30/11/26: notes can now carry Focus and Milestone blocks; both count
    towards "in the Hub".
    01/12/26: and Plan blocks (DA&I Area Action Plans).
+   15/12/26: each save also refreshes Claude/plans-for-claude.json
+   (dai-plans-export.js).
 
    How it works (November 2026: no GitHub token)
      1. Graeme talks a meeting through with Claude. Claude writes it
@@ -322,6 +324,9 @@ function ciSyncState() { try { return JSON.parse(_ciGet(CI_SYNC_KEY) || '{}'); }
 function _ciSetSyncState(st) { _ciSet(CI_SYNC_KEY, JSON.stringify({ ...ciSyncState(), ...st })); }
 
 function ciQueueTaskSync(delay) {
+  // December 2026: the Area Action Plans copy for Claude refreshes on the
+  // same saves (dai-plans-export.js).
+  if (typeof daiPlansQueueSync === 'function') daiPlansQueueSync(delay == null ? null : delay + 1000);
   clearTimeout(_ciSyncTimer);
   _ciSyncTimer = setTimeout(() => { ciSyncTasks().catch(() => { /* recorded in sync state */ }); }, delay == null ? 8000 : delay);
 }
