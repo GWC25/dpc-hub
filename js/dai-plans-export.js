@@ -1,4 +1,5 @@
-// DPC Hub · js/dai-plans-export.js · v1.1 · 15/12/26 · a Head with plans for different areas keeps each one (otherPlans), with its own progress and loops; baseline only when an earlier plan names the same area
+// DPC Hub · js/dai-plans-export.js · v1.2 · 15/12/26 · two Heads still sharing initials after the first-name letter (DaB) get their first area code added (DaB-HAC, DaB-PSF)
+// v1.1 · 15/12/26 · a Head with plans for different areas keeps each one (otherPlans), with its own progress and loops; baseline only when an earlier plan names the same area
 // v1.0 · 15/12/26 · Area Action Plans for Claude and for sharing: impact and follow-up fields, one cleaned copy covering every Head (Claude/plans-for-claude.json, refreshed after each save, or downloaded), and an all-Heads Word report
 //
 // Why: Claude helps plan follow-ups after DA&I and Inclusive practice
@@ -122,11 +123,15 @@ function _dpeHeadIds(heads) {
   const base = heads.map(h => _dplInitials(h.name) || '?');
   const count = new Map();
   base.forEach(b => count.set(b, (count.get(b) || 0) + 1));
-  return heads.map((h, i) => {
+  const first = heads.map((h, i) => {
     if (count.get(base[i]) < 2) return base[i];
     const w = String(h.name || '').trim().split(/\s+/);
-    return w.length >= 2 && w[0].length >= 2 ? w[0][0].toUpperCase() + w[0][1].toLowerCase() + w.slice(1).map(x => x[0].toUpperCase()).join('') : base[i] + (i + 1);
+    return w.length >= 2 && w[0].length >= 2 ? w[0][0].toUpperCase() + w[0][1].toLowerCase() + w.slice(1).map(x => x[0].toUpperCase()).join('') : base[i];
   });
+  // Still the same (DaB and DaB): add the Head's first area code.
+  const again = new Map();
+  first.forEach(b => again.set(b, (again.get(b) || 0) + 1));
+  return heads.map((h, i) => again.get(first[i]) < 2 ? first[i] : `${first[i]}-${(h.codes || [])[0] || i + 1}`);
 }
 
 // ── The pack ──────────────────────────────────────────────────
